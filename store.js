@@ -72,7 +72,7 @@ if (DEMO) {
           const email = (u.email || "").toLowerCase();
           let ok = EDITORS.includes(email);
           if (!ok) { try { ok = (await fs.getDoc(ref(`admins/${email}`))).exists(); } catch {} }
-          cb(ok ? { role: "admin", name: u.displayName || u.email, uid: u.uid } : { role: "none", reason: "notAdmin", email: u.email });
+          cb(ok ? { role: "admin", name: u.displayName || u.email, uid: u.uid, email } : { role: "none", reason: "notAdmin", email: u.email });
           return;
         }
         const code = inviteCode();

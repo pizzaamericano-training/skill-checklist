@@ -15,6 +15,7 @@ const keepForm = () => /^#\/(edit|new)/.test(location.hash) && $app.querySelecto
 const t = (k, ...a) => { const v = T[lang][k] ?? T.zh[k]; return typeof v === "function" ? v(...a) : v; };
 const isAdmin = () => me.role === "admin";
 const isEditor = () => me.role === "editor";
+const isOwner = () => isAdmin() && EDITORS.includes((me.email || "").toLowerCase());
 const canEdit = () => isAdmin() || isEditor(); // 編輯者的修改要送審
 const canTrain = () => ["admin", "trainer", "editor"].includes(me.role);
 const canView = () => ["admin", "trainer", "editor", "viewer"].includes(me.role);
@@ -452,9 +453,10 @@ function showAdmin() {
       h("section", { class: "card stack" }, h("h3", {}, t("coAdmins")),
         h("p", { class: "muted small" }, t("coAdminHint")),
         h("div", { class: "inv" }, h("b", {}, EDITORS.join(", ")), h("small", { class: "muted" }, t("owner"))),
-        admins.map((a) => h("div", { class: "inv" }, h("b", {}, a.id), h("button", { type: "button", class: "link", onclick: async () => {
+        // 只有建立者（店用帳號）可以移除其他管理員；其他管理員看不到刪除鍵
+        admins.map((a) => h("div", { class: "inv" }, h("b", {}, a.id), isOwner() && a.id !== me.email ? h("button", { type: "button", class: "link", onclick: async () => {
           if (await ask(t("confirmDelAdmin", a.id), t("delInvite"))) store.del(`admins/${a.id}`).catch(fail);
-        } }, t("delInvite")))),
+        } }, t("delInvite")) : h("small", { class: "muted" }, t("adminLocked")))),
         h("form", { class: "add", onsubmit: async (e) => {
           e.preventDefault();
           const em = e.target.email.value.trim().toLowerCase();

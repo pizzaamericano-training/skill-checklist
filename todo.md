@@ -17,5 +17,8 @@
 - [x] 搬家②：GitHub 組織 pizzaamericano-training（店用帳號 pizzaamericanotrainingplan-bit 擁有者邀請待接受），repo 已移轉，新網址已加 Firebase 授權網域
 - [x] 修 nav 顯示 null（CSS [hidden] 被 display 覆蓋）
 
+- [x] 響應式＋字體縮放 A－/A＋（90%～140%）；官網配色（#EB4731、#00491E、#FFEDE3）；共同管理員只有建立者能移除
+- [ ] 教材重新分類（regroup.mjs，本機）：等店用帳號登入網站後匯入
+
 ## 之後再做
 - [ ] 匯出 PDF 列印存檔

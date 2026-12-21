@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>員工技能確認表</title>
-<meta name="theme-color" content="#b3261e">
+<meta name="theme-color" content="#EB4731">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -14,6 +16,8 @@
 <header>
   <a href="#/" class="title" id="title">員工技能確認表</a>
   <div class="hbtns">
+    <button id="fsDown" class="fs" type="button" aria-label="字體變小 Smaller text" title="字體變小 / Smaller text">A－</button>
+    <button id="fsUp" class="fs" type="button" aria-label="字體變大 Larger text" title="字體變大 / Larger text">A＋</button>
     <button id="langBtn" type="button">EN</button>
     <button id="authBtn" type="button" hidden>管理員登入</button>
   </div>
@@ -42,6 +46,24 @@
 <dialog id="formDlg"></dialog>
 
 <script>
+// 字體縮放：5 段，最小 90%、最大 140%，每台裝置記住自己的設定
+(function () {
+  var L = [0.9, 1, 1.1, 1.25, 1.4], i = 1;
+  try { var v = +localStorage.getItem("fs"); if (v >= 0 && v < L.length) i = v; } catch (e) {}
+  var dn = document.getElementById("fsDown"), up = document.getElementById("fsUp");
+  function apply() {
+    document.documentElement.style.fontSize = (16 * L[i]) + "px";
+    dn.disabled = i === 0; up.disabled = i === L.length - 1;
+    try { localStorage.setItem("fs", i); } catch (e) {}
+  }
+  dn.onclick = function () { if (i > 0) { i--; apply(); } };
+  up.onclick = function () { if (i < L.length - 1) { i++; apply(); } };
+  apply();
+  // 頁首高度會隨字體改變，讓下方分頁列黏在正確位置
+  var hd = document.querySelector("header");
+  function hh() { document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); }
+  if ("ResizeObserver" in window) new ResizeObserver(hh).observe(hd); hh();
+})();
 // 離線提示
 (function () {
   var bar = document.getElementById("offline");

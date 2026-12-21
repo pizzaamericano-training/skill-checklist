@@ -27,9 +27,11 @@ service cloud.firestore {
       allow update: if isAdmin();
       allow delete: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
     }
+    // 管理員：任何管理員可以新增；只有建立者（店用帳號）可以移除或修改，避免誤刪
     match /admins/{email} {
       allow read: if isAdmin() || (request.auth != null && request.auth.token.email.lower() == email);
-      allow write: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if owner();
     }
     match /invites/{code} {
       allow read: if isAdmin() || (linked() && get(linkPath()).data.code == code);

@@ -19,7 +19,7 @@ export const T = {
     guideEditor: "可編輯教材：帶訓人能做的都可以，還能修改教材、上傳照片影片，但要管理員核准才會更新。",
     guideAdmin: "管理員：全部都能做，修改直接生效，並負責審核、邀請和調整權限。",
     coAdmins: "管理員", coAdminHint: "加入對方的 Google 帳號（Gmail），他按右上角「管理員登入」用這個帳號登入後就有管理員權限。",
-    owner: "建立者（不能移除）", confirmDelAdmin: (e) => `移除 ${e} 的管理員權限？`,
+    owner: "建立者（不能移除）", adminLocked: "只有建立者能移除", confirmDelAdmin: (e) => `移除 ${e} 的管理員權限？`,
     
     you: "目前身分", noStaff: "目前還沒有員工資料。", addStaff: "新增員工", name: "姓名", add: "新增",
     started: "報到", trainer: "帶訓人", unset: "未指定", items: "項", done: "全部完成", back: "← 返回",
@@ -60,7 +60,7 @@ export const T = {
     guideEditor: "Content editor: everything a trainer can do, plus edit lessons and upload photos and videos. Changes go live only after an admin approves them.",
     guideAdmin: "Admin: can do everything. Their edits go live right away, and they review changes, send invites and set access.",
     coAdmins: "Admins", coAdminHint: "Add someone's Google account (Gmail). Once they tap \"Admin sign-in\" and sign in with it, they'll have admin access.",
-    owner: "Owner (can't be removed)", confirmDelAdmin: (e) => `Remove admin access for ${e}?`,
+    owner: "Owner (can't be removed)", adminLocked: "Only the owner can remove", confirmDelAdmin: (e) => `Remove admin access for ${e}?`,
     
     you: "Signed in as", noStaff: "No staff added yet.", addStaff: "Add staff", name: "Name", add: "Add",
     started: "Started", trainer: "Trainer", unset: "Not set", items: "items", done: "All done", back: "← Back",

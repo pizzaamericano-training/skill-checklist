@@ -32,3 +32,5 @@
 - 示範模式 onRole 同步回呼 → 用 queueMicrotask 延後，避免 const TDZ 錯誤。
 - 改網站檔案後把 sw.js 的 VERSION 加 1。Claude 內建瀏覽器不支援 Service Worker，離線測試用本機 Playwright（context.set_offline）。
 - 正式網址 https://pizzaamericano-training.github.io/skill-checklist/ ；repo pizzaamericano-training/skill-checklist（GitHub 組織，擁有者：店用帳號 pizzaamericanotrainingplan-bit 與 kgsd23434-web）。
+- 配色取自官網 pizzaamericano.com.tw：--brand #EB4731（頁首、強調）、--green #00491E（文字、主要按鈕）、--bg #FFEDE3。
+- 教材 4 大方向（newbie/before/during/after）由本機 regroup.mjs 產生；備份在 backup/（不進 repo）。
