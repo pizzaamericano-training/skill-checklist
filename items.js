@@ -53,6 +53,61 @@ export const GROUPS = [
     title: "第四天：站區實作",
     items: [["d4-station", "在帶訓人旁邊獨立完成一個站區"]],
   },
+  {
+    id: "svc",
+    title: "點餐與服務",
+    items: [
+      ["svc-min", "內用低消規則（看人數、小孩算法）"],
+      ["svc-seat", "帶位話術與候位入座規則"],
+      ["svc-pay", "結帳提醒與付款方式"],
+      ["svc-pack", "外帶包裝與盒子對照"],
+      ["svc-phone", "電話點餐與線上點餐"],
+      ["svc-faq", "客人常問問題與可調整餐點"],
+    ],
+  },
+  {
+    id: "food",
+    title: "外場餐點製作",
+    items: [
+      ["food-broc", "青花菜"],
+      ["food-garlic", "蒜結"],
+      ["food-redvelvet", "紅絲絨餅乾"],
+      ["food-amaretto", "杏仁巧克力餅乾"],
+      ["food-tiramisu", "提拉米蘇"],
+      ["food-soup", "番茄湯／蘑菇湯"],
+      ["food-tray", "大托盤現場清洗流程"],
+    ],
+  },
+  {
+    id: "prep",
+    title: "備料與前置工作",
+    items: [
+      ["prep-broc", "洗青花菜"],
+      ["prep-chili", "裝辣椒包"],
+      ["prep-stracc", "調絲翠"],
+      ["prep-pull", "拉絲綢"],
+      ["prep-box", "折披薩盒"],
+      ["prep-romaine", "洗蘿蔓生菜"],
+      ["prep-sauce", "分裝沙拉醬"],
+      ["prep-ranch", "牧場沙拉"],
+    ],
+  },
+  {
+    id: "close",
+    title: "閉店標準",
+    items: [
+      ["close-dish", "洗碗區"],
+      ["close-oven", "烤箱旁架子擺放方式"],
+      ["close-cut", "披薩裝飾區擺放"],
+      ["close-prep", "備料區（含 20:30 湯冰鎮）"],
+      ["close-mop", "掃地拖地（含廁所）"],
+      ["close-plant", "澆花規則"],
+      ["close-glass", "玻璃"],
+      ["close-tools", "擺料區用具"],
+      ["close-trash", "包垃圾（6 大 2 小）"],
+      ["close-grease", "截油槽清潔"],
+    ],
+  },
 ];
 
 export const ALL_ITEMS = GROUPS.flatMap((g) => g.items.map(([id]) => id));
