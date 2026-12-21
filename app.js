@@ -1,5 +1,5 @@
 import { T } from "./i18n.js";
-import { store, DEMO, today, newCode } from "./store.js";
+import { store, DEMO, today, newCode, EDITORS } from "./store.js";
 
 const $app = document.getElementById("app");
 const $nav = document.getElementById("nav");
@@ -10,11 +10,17 @@ let lang = (() => { try { return localStorage.getItem("lang") || "zh"; } catch {
 let me = { role: "loading" };
 let cats = [], lessons = [];
 let contentOn = false, viewUnsub = null;
+const keepForm = () => /^#\/(edit|new)/.test(location.hash) && $app.querySelector("form");
 
 const t = (k, ...a) => { const v = T[lang][k] ?? T.zh[k]; return typeof v === "function" ? v(...a) : v; };
 const isAdmin = () => me.role === "admin";
-const canTrain = () => me.role === "admin" || me.role === "trainer";
-const canView = () => ["admin", "trainer", "viewer"].includes(me.role);
+const isEditor = () => me.role === "editor";
+const canEdit = () => isAdmin() || isEditor(); // 編輯者的修改要送審
+const canTrain = () => ["admin", "trainer", "editor"].includes(me.role);
+const canView = () => ["admin", "trainer", "editor", "viewer"].includes(me.role);
+const roleName = (r) => t({ admin: "roleAdmin", trainer: "roleTrainer", editor: "roleEditor" }[r] || "roleViewer");
+let drafts = [], draftsOn = false;
+const pending = () => drafts.filter((d) => d.status === "pending");
 const f = (o, k) => { const v = o?.[lang]?.[k]; return (Array.isArray(v) ? v.length : v) ? v : o?.zh?.[k]; }; // 英文沒填就顯示中文
 const catName = (c) => (lang === "en" && c?.en) || c?.zh || "";
 
@@ -82,10 +88,14 @@ function header() {
   $lang.textContent = t("lang");
   $auth.textContent = me.role === "admin" ? t("logout") : t("adminLogin");
   $auth.hidden = DEMO || (me.role !== "admin" && me.role !== "none");
-  const tabs = canView() ? [["#/", t("progress")], ["#/learn", t("learn")], ...(isAdmin() ? [["#/admin", t("admin")]] : [])] : [];
-  const cur = location.hash.startsWith("#/learn") || location.hash.startsWith("#/l/") || location.hash.startsWith("#/edit") || location.hash.startsWith("#/new") ? "#/learn" : location.hash.startsWith("#/admin") ? "#/admin" : "#/";
+  const np = pending().length;
+  const tabs = canView() ? [["#/", t("progress")], ["#/learn", t("learn")],
+    ...(isAdmin() ? [["#/review", t("review") + (np ? ` (${np})` : "")], ["#/admin", t("admin")]] : []),
+    ...(isEditor() ? [["#/review", t("mine") + (np ? ` (${np})` : "")]] : [])] : [];
+  const hs = location.hash;
+  const cur = /^#\/(learn|l\/|edit|new)/.test(hs) ? "#/learn" : /^#\/(review|d\/)/.test(hs) ? "#/review" : hs.startsWith("#/admin") ? "#/admin" : "#/";
   $nav.replaceChildren(...tabs.map(([href, l]) => h("a", { href, class: href === cur ? "on" : "" }, l)),
-    canView() ? h("span", { class: "who" }, `${me.name || ""}・${t(me.role === "admin" ? "roleAdmin" : me.role === "trainer" ? "roleTrainer" : "roleViewer")}`) : null);
+    canView() ? h("span", { class: "who" }, `${me.name || ""}・${roleName(me.role)}`) : null);
   $nav.hidden = !canView();
 }
 $lang.onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("lang", lang); } catch {} route(); };
@@ -94,15 +104,21 @@ $auth.onclick = () => {
   else store.loginAdmin().catch((e) => { if (e?.code !== "auth/popup-closed-by-user" && e?.code !== "auth/cancelled-popup-request") notify(t("loginFail") + (e?.message || e)); });
 };
 
-store.onRole((r) => {
+// 等整個檔案載入完才開始（示範模式會立刻回呼）
+queueMicrotask(() => store.onRole((r) => {
   me = r;
   if (canView() && !contentOn) {
     contentOn = true;
-    store.watchCol("cats", (c) => { cats = c; if (!/^#\/(edit|new)/.test(location.hash) || !$app.querySelector("form")) route(); });
-    store.watchCol("lessons", (l) => { lessons = l; if (!/^#\/(edit|new)/.test(location.hash) || !$app.querySelector("form")) route(); });
+    store.watchCol("cats", (c) => { cats = c; if (!keepForm()) route(); });
+    store.watchCol("lessons", (l) => { lessons = l; if (!keepForm()) route(); });
+  }
+  if (canEdit() && !draftsOn) {
+    draftsOn = true;
+    const cb = (d) => { drafts = d.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); if (!keepForm()) route(); };
+    if (isAdmin()) store.watchCol("drafts", cb, () => {}); else store.watchWhere("drafts", "uid", me.uid, cb, () => {});
   }
   route();
-});
+}));
 window.addEventListener("hashchange", route);
 
 function route() {
@@ -118,8 +134,10 @@ function route() {
   if ((m = hs.match(/^#\/s\/(.+)$/))) return showStaff(decodeURIComponent(m[1]));
   if (hs === "#/learn") return showLearn();
   if ((m = hs.match(/^#\/l\/(.+)$/))) return showLesson(decodeURIComponent(m[1]));
-  if (isAdmin() && (m = hs.match(/^#\/edit\/(.+)$/))) return showEdit(decodeURIComponent(m[1]));
-  if (isAdmin() && (m = hs.match(/^#\/new\/(.+)$/))) return showEdit(null, decodeURIComponent(m[1]));
+  if (canEdit() && (m = hs.match(/^#\/edit\/(.+)$/))) return showEdit(decodeURIComponent(m[1]));
+  if (canEdit() && (m = hs.match(/^#\/new\/(.+)$/))) return showEdit(null, decodeURIComponent(m[1]));
+  if (canEdit() && hs === "#/review") return showReview();
+  if (canEdit() && (m = hs.match(/^#\/d\/(.+)$/))) return showDraft(decodeURIComponent(m[1]));
   if (isAdmin() && hs === "#/admin") return showAdmin();
   return showList();
 }
@@ -204,9 +222,10 @@ function showLearn() {
       adm && h("button", { class: "primary", onclick: () => editCat(null) }, "+ " + t("newCat"))));
   }
   set(adm && h("div", { class: "row end gap" }, h("button", { onclick: () => editCat(null) }, "+ " + t("newCat"))),
+    isEditor() && h("p", { class: "muted small" }, t("editorHint")),
     visibleCats().map((c) => h("section", { class: "card" },
       h("div", { class: "row" }, h("h3", {}, catName(c)),
-        adm && h("span", {}, h("button", { class: "link", onclick: () => editCat(c) }, t("edit")), h("a", { class: "btn", href: `#/new/${encodeURIComponent(c.id)}` }, "+ " + t("newLesson")))),
+        canEdit() && h("span", {}, adm && h("button", { class: "link", onclick: () => editCat(c) }, t("edit")), h("a", { class: "btn", href: `#/new/${encodeURIComponent(c.id)}` }, "+ " + t("newLesson")))),
       lessonsOf(c.id).map((l) => h("a", { class: "lesson" + (l.active === false ? " off" : ""), href: `#/l/${encodeURIComponent(l.id)}` },
         h("span", {}, f(l, "title")), l.active === false ? h("small", {}, t("hidden")) : h("small", {}, "›"))))));
 }
@@ -226,10 +245,16 @@ async function editCat(c) {
 function showLesson(id) {
   const l = lessons.find((x) => x.id === id);
   if (!l) return set(h("p", { class: "muted" }, lessons.length ? t("notFound") : t("loading")), h("a", { href: "#/learn", class: "back" }, t("back")));
+  const mineP = isEditor() && pending().find((d) => d.lessonId === id);
+  set(h("a", { href: "#/learn", class: "back", onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, t("back")),
+    mineP && h("a", { class: "card note", href: `#/d/${mineP.id}` }, t("hasPending")),
+    lessonArticle(l, canEdit() && h("div", { class: "row end" }, h("a", { class: "btn primary", href: `#/edit/${encodeURIComponent(l.id)}` }, t("edit")))));
+}
+
+function lessonArticle(l, extra) {
   const c = cats.find((x) => x.id === l.cat);
   const steps = f(l, "steps") || [], tips = f(l, "tips") || [], simple = f(l, "simple");
-  set(h("a", { href: "#/learn", class: "back", onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, t("back")),
-    h("article", { class: "card lessonview" },
+  return h("article", { class: "card lessonview" },
       h("div", { class: "muted small" }, catName(c)),
       h("h2", {}, f(l, "title")),
       simple && h("div", { class: "simple" }, h("b", {}, t("inShort")), h("p", {}, simple)),
@@ -237,13 +262,16 @@ function showLesson(id) {
       tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
       (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
       (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => o.remove() }, h("img", { src: p })); document.body.append(o); } }))),
-      isAdmin() && h("div", { class: "row end" }, h("a", { class: "btn primary", href: `#/edit/${encodeURIComponent(l.id)}` }, t("edit")))));
+      extra);
 }
 
 // ── 編輯教材（管理員） ──
 function showEdit(id, newCat) {
-  const l = id ? lessons.find((x) => x.id === id) : null;
-  if (id && !l) return set(h("p", { class: "muted" }, t("loading")));
+  const l0 = id ? lessons.find((x) => x.id === id) : null;
+  if (id && !l0) return set(h("p", { class: "muted" }, t("loading")));
+  // 編輯者若已有送審中的版本，就接著改那一版
+  const myDraft = isEditor() && id ? pending().find((d) => d.lessonId === id) : null;
+  const l = myDraft ? { ...l0, ...myDraft.data, id } : l0;
   let photos = [...(l?.photos || [])];
   const lines = (a) => (a || []).join("\n");
   const ta = (name, label, value, rows = 5) => h("label", { class: "field" }, h("span", {}, label), h("textarea", { name, rows }, value || ""));
@@ -266,7 +294,15 @@ function showEdit(id, newCat) {
       zh: { title: v.zhTitle.trim(), simple: v.zhSimple.trim(), steps: split(v.zhSteps), tips: split(v.zhTips) },
       en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: split(v.enSteps), tips: split(v.enTips) },
     };
+    data.updatedAt = Date.now();
     try {
+      if (isEditor()) {
+        await store.add("drafts", { lessonId: l?.id || null, data, uid: me.uid, by: me.name || "", status: "pending", createdAt: Date.now() });
+        if (myDraft) await store.del(`drafts/${myDraft.id}`);
+        await notify(t("sentReview"));
+        location.hash = "#/review";
+        return;
+      }
       const nid = l ? (await store.set(`lessons/${l.id}`, data), l.id) : await store.add("lessons", data);
       location.hash = `#/l/${encodeURIComponent(nid)}`;
     } catch (err) { fail(err); }
@@ -281,8 +317,9 @@ function showEdit(id, newCat) {
       h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), ta("enSteps", t("enSteps"), lines(l?.en?.steps), 8), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
     h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("p", { class: "muted small" }, t("videoHelp"))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
-    h("div", { class: "row end" }, h("a", { class: "btn", href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, t("save"))));
+    h("div", { class: "row end" }, h("a", { class: "btn", href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
   form.zhTitle.required = true;
+  if (isEditor()) form.prepend(h("p", { class: "note" }, t("editorHint")));
   set(form);
 }
 
@@ -312,15 +349,80 @@ function shrink(fileObj) {
   });
 }
 
+// ── 審核（管理員）／我的送審（編輯者） ──
+const FIELDS = [["title", "fTitle"], ["simple", "fSimple"], ["steps", "fSteps"], ["tips", "fTips"]];
+function changesOf(d) {
+  const cur = lessons.find((x) => x.id === d.lessonId);
+  if (!cur) return [t("newLessonDraft")];
+  const n = d.data, same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
+  const out = [];
+  for (const lg of ["zh", "en"]) for (const [k, lb] of FIELDS) if (!same(cur[lg]?.[k], n[lg]?.[k])) out.push(`${t(lb)}（${lg === "zh" ? "中" : "EN"}）`);
+  if (!same(cur.photos || [], n.photos)) out.push(`${t("photos")} ${(cur.photos || []).length}→${(n.photos || []).length}`);
+  if (!same(cur.videos || [], n.videos)) out.push(`${t("videos")} ${(cur.videos || []).length}→${(n.videos || []).length}`);
+  if (cur.cat !== n.cat) out.push(t("category"));
+  if ((cur.order ?? 99) !== n.order) out.push(t("fOrder"));
+  if ((cur.active !== false) !== n.active) out.push(n.active ? t("fOn") : t("fOff"));
+  if ((cur.updatedAt || 0) > (d.createdAt || 0)) out.push("⚠ " + t("changedSince"));
+  return out.length ? out : [t("noChange")];
+}
+const draftTitle = (d) => f(d.data, "title") || f(lessons.find((x) => x.id === d.lessonId), "title") || "";
+async function approve(d) {
+  try {
+    if (d.lessonId && lessons.some((x) => x.id === d.lessonId)) await store.set(`lessons/${d.lessonId}`, d.data);
+    else await store.add("lessons", d.data);
+    await store.del(`drafts/${d.id}`);
+    location.hash = "#/review";
+  } catch (err) { fail(err); }
+}
+async function reject(d) {
+  const v = await formDlg(t("rejectTitle"), [{ name: "note", label: t("rejectNote") }]);
+  if (!v) return;
+  store.upd(`drafts/${d.id}`, { status: "rejected", note: v.note.trim(), reviewedAt: Date.now() }).then(() => (location.hash = "#/review")).catch(fail);
+}
+const withdraw = async (d) => { if (await ask(t("confirmWithdraw"), t("delInvite"))) store.del(`drafts/${d.id}`).then(() => (location.hash = "#/review")).catch(fail); };
+const when = (ms) => ms ? new Date(ms).toLocaleString(lang === "en" ? "en-US" : "zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+function draftActions(d) {
+  return h("div", { class: "row end gap" },
+    isAdmin() && d.status === "pending" && [h("button", { onclick: () => reject(d) }, t("reject")), h("button", { class: "primary", onclick: () => approve(d) }, t("approve"))],
+    isAdmin() && d.status === "rejected" && h("button", { class: "link", onclick: () => withdraw(d) }, t("delInvite")),
+    isEditor() && h("button", { class: "link", onclick: () => withdraw(d) }, d.status === "pending" ? t("withdraw") : t("delInvite")),
+    isEditor() && d.status === "rejected" && d.lessonId && h("a", { class: "btn", href: `#/edit/${encodeURIComponent(d.lessonId)}` }, t("editAgain")));
+}
+function draftCard(d) {
+  return h("div", { class: "card draft" + (d.status === "rejected" ? " off" : "") },
+    h("div", { class: "row" }, h("b", {}, draftTitle(d)), h("span", { class: "tag " + d.status }, d.status === "pending" ? t("stPending") : t("stRejected"))),
+    h("div", { class: "muted small" }, `${d.by || "?"}・${when(d.createdAt)}`),
+    h("div", { class: "small" }, t("changes") + "：" + changesOf(d).join("、")),
+    d.status === "rejected" && d.note && h("div", { class: "small note" }, t("rejectNote") + "：" + d.note),
+    h("div", { class: "row end gap" }, h("a", { class: "btn", href: `#/d/${d.id}` }, t("preview")), draftActions(d)));
+}
+function showReview() {
+  const p = pending(), r = drafts.filter((d) => d.status === "rejected");
+  set(h("h2", {}, isAdmin() ? t("review") : t("mine")),
+    h("p", { class: "muted small" }, isAdmin() ? t("reviewHint") : t("editorHint")),
+    p.length ? p.map(draftCard) : h("p", { class: "muted" }, t("noPending")),
+    r.length && [h("h3", { class: "gapTop" }, t("stRejected")), r.map(draftCard)]);
+}
+function showDraft(id) {
+  const d = drafts.find((x) => x.id === id);
+  if (!d) return set(h("a", { href: "#/review", class: "back" }, t("back")), h("p", { class: "muted" }, t("notFound")));
+  const cur = lessons.find((x) => x.id === d.lessonId);
+  set(h("a", { href: "#/review", class: "back" }, t("back")),
+    draftCard(d),
+    h("h3", { class: "gapTop" }, t("afterChange")), lessonArticle({ ...d.data, id: d.lessonId }),
+    cur && h("details", { class: "card" }, h("summary", {}, t("beforeChange")), lessonArticle(cur)));
+}
+
 // ── 管理：邀請連結 ──
+const ROLES = ["viewer", "trainer", "editor"];
 function showAdmin() {
   const stop = loading();
-  viewUnsub = store.watchCol("invites", (list) => {
-    stop();
+  let admins = [], list = null;
+  function draw() {
     list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const linkOf = (code) => location.origin + location.pathname + "?i=" + code;
     const roleSel = (inv) => h("select", { onchange: (e) => store.upd(`invites/${inv.id}`, { role: e.target.value }).catch(fail) },
-      [["viewer", t("roleViewer")], ["trainer", t("roleTrainer")]].map(([v, lb]) => h("option", { value: v, selected: inv.role === v }, lb)));
+      ROLES.map((v) => h("option", { value: v, selected: inv.role === v }, roleName(v))));
     const copy = async (code) => {
       const url = linkOf(code);
       try { await navigator.clipboard.writeText(url); notify(t("copied")); }
@@ -334,7 +436,7 @@ function showAdmin() {
         const code = newCode();
         try { await store.set(`invites/${code}`, { name, role: fm.role.value, active: true, createdAt: Date.now() }); fm.reset(); copy(code); } catch (err) { fail(err); }
       } }, h("input", { name: "name", placeholder: t("invName"), required: true, maxlength: 20 }),
-        h("select", { name: "role" }, h("option", { value: "viewer" }, t("roleViewer")), h("option", { value: "trainer" }, t("roleTrainer"))),
+        h("select", { name: "role" }, ROLES.map((v) => h("option", { value: v }, roleName(v)))),
         h("button", { class: "primary" }, t("add"))),
       h("p", { class: "muted small" }, t("adminHint"))),
       h("section", { class: "card" }, h("h3", {}, t("invites")),
@@ -344,8 +446,25 @@ function showAdmin() {
             h("button", { type: "button", onclick: () => copy(inv.id), disabled: !inv.active }, t("copy")),
             h("button", { type: "button", onclick: () => store.upd(`invites/${inv.id}`, { active: !inv.active }).catch(fail) }, inv.active ? t("disable") : t("enable")),
             h("button", { type: "button", class: "link", onclick: async () => { if (await ask(t("confirmDelInvite", inv.name), t("delInvite"))) store.del(`invites/${inv.id}`).catch(fail); } }, t("delInvite"))),
-          !inv.active && h("small", { class: "muted" }, t("inactive")))) : h("p", { class: "muted" }, t("noInvites"))));
-  }, (e) => { stop(); set(h("p", {}, e.message)); });
+          !inv.active && h("small", { class: "muted" }, t("inactive")))) : h("p", { class: "muted" }, t("noInvites"))),
+      h("section", { class: "card stack" }, h("h3", {}, t("roleGuide")),
+        h("ul", { class: "small" }, ["guideViewer", "guideTrainer", "guideEditor", "guideAdmin"].map((k) => h("li", {}, t(k))))),
+      h("section", { class: "card stack" }, h("h3", {}, t("coAdmins")),
+        h("p", { class: "muted small" }, t("coAdminHint")),
+        h("div", { class: "inv" }, h("b", {}, EDITORS.join(", ")), h("small", { class: "muted" }, t("owner"))),
+        admins.map((a) => h("div", { class: "inv" }, h("b", {}, a.id), h("button", { type: "button", class: "link", onclick: async () => {
+          if (await ask(t("confirmDelAdmin", a.id), t("delInvite"))) store.del(`admins/${a.id}`).catch(fail);
+        } }, t("delInvite")))),
+        h("form", { class: "add", onsubmit: async (e) => {
+          e.preventDefault();
+          const em = e.target.email.value.trim().toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return;
+          try { await store.set(`admins/${em}`, { addedAt: Date.now(), by: me.name || "" }); e.target.reset(); } catch (err) { fail(err); }
+        } }, h("input", { name: "email", type: "email", placeholder: "name@gmail.com", required: true }), h("button", { class: "primary" }, t("add")))));
+  }
+  const un1 = store.watchCol("admins", (a) => { admins = a; if (list) draw(); }, () => {});
+  const un2 = store.watchCol("invites", (l) => { list = l; stop(); draw(); }, (e) => { stop(); set(h("p", {}, e.message)); });
+  viewUnsub = () => { un1(); un2(); };
 }
 
 // ── 簽名板 ──

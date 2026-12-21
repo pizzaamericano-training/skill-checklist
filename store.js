@@ -37,7 +37,8 @@ if (DEMO) {
   const on = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
   const role = params.get("role") || "admin";
   impl = {
-    onRole: (cb) => { cb({ role, name: "示範" }); return () => {}; },
+    onRole: (cb) => { cb({ role, name: "示範", uid: "demo" }); return () => {}; },
+    watchWhere: (c, k, v, cb) => on(() => cb(Object.entries(db[c] || {}).map(([id, x]) => ({ id, ...x })).filter((x) => x[k] === v))),
     loginAdmin: async () => {}, logout: async () => {},
     watchCol: (c, cb) => on(() => cb(Object.entries(db[c] || {}).map(([id, v]) => ({ id, ...v })))),
     watchDoc: (p, cb) => on(() => { const [c, id] = split(p); const v = db[c]?.[id]; cb(v ? { id, ...v } : null); }),
@@ -68,20 +69,24 @@ if (DEMO) {
           return;
         }
         if (!u.isAnonymous) {
-          cb(EDITORS.includes(u.email) ? { role: "admin", name: u.displayName || u.email } : { role: "none", reason: "notAdmin", email: u.email });
+          const email = (u.email || "").toLowerCase();
+          let ok = EDITORS.includes(email);
+          if (!ok) { try { ok = (await fs.getDoc(ref(`admins/${email}`))).exists(); } catch {} }
+          cb(ok ? { role: "admin", name: u.displayName || u.email, uid: u.uid } : { role: "none", reason: "notAdmin", email: u.email });
           return;
         }
         const code = inviteCode();
         if (!code) { cb({ role: "none" }); return; }
         try { await fs.setDoc(ref(`links/${u.uid}`), { code }); } catch { cb({ role: "none", reason: "badLink" }); return; }
         stop = fs.onSnapshot(ref(`invites/${code}`),
-          (s) => { const d = s.data(); cb(d && d.active ? { role: d.role, name: d.name } : { role: "none", reason: "badLink" }); },
+          (s) => { const d = s.data(); cb(d && d.active ? { role: d.role, name: d.name, uid: u.uid } : { role: "none", reason: "badLink" }); },
           () => cb({ role: "none", reason: "badLink" }));
       });
     },
     loginAdmin: () => au.signInWithPopup(auth, new au.GoogleAuthProvider()),
     logout: () => au.signOut(auth),
     watchCol: (c, cb, err) => fs.onSnapshot(fs.collection(db, c), (s) => cb(snapList(s)), err),
+    watchWhere: (c, k, v, cb, err) => fs.onSnapshot(fs.query(fs.collection(db, c), fs.where(k, "==", v)), (s) => cb(snapList(s)), err),
     watchDoc: (p, cb, err) => fs.onSnapshot(ref(p), (d) => cb(d.exists() ? { id: d.id, ...d.data() } : null), err),
     add: async (c, data) => (await fs.addDoc(fs.collection(db, c), data)).id,
     set: (p, data) => fs.setDoc(ref(p), data, { merge: true }),

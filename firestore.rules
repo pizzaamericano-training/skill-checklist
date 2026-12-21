@@ -1,12 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() { return request.auth != null && request.auth.token.email in ['kgsd23434@gmail.com']; }
+    function owner() { return request.auth != null && request.auth.token.email in ['kgsd23434@gmail.com']; }
+    function isAdmin() {
+      return owner() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())));
+    }
     function linkPath() { return /databases/$(database)/documents/links/$(request.auth.uid); }
     function linked() { return request.auth != null && exists(linkPath()); }
     function inv() { return get(/databases/$(database)/documents/invites/$(get(linkPath()).data.code)).data; }
     function canView() { return isAdmin() || (linked() && inv().active == true); }
-    function canTrain() { return isAdmin() || (linked() && inv().active == true && inv().role == 'trainer'); }
+    function canTrain() { return isAdmin() || (linked() && inv().active == true && inv().role in ['trainer', 'editor']); }
+    function canEdit() { return linked() && inv().active == true && inv().role == 'editor'; }
 
     match /staff/{id} {
       allow read: if canView();
@@ -15,6 +20,17 @@ service cloud.firestore {
     }
     match /cats/{id} { allow read: if canView(); allow write: if isAdmin(); }
     match /lessons/{id} { allow read: if canView(); allow write: if isAdmin(); }
+    // 編輯者送審的修改：自己只能新增、看、刪自己的；核准／退回只有管理員
+    match /drafts/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if canEdit() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+    match /admins/{email} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.token.email.lower() == email);
+      allow write: if isAdmin();
+    }
     match /invites/{code} {
       allow read: if isAdmin() || (linked() && get(linkPath()).data.code == code);
       allow write: if isAdmin();

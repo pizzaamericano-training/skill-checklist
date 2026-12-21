@@ -26,3 +26,7 @@
 - Firebase 規則編輯器是 CodeMirror 6：用 .cm-content cmView.view.dispatch 設值最穩
 - replaceChildren 傳陣列或 null 會變成文字，統一用 set() 過濾
 ## 恢復：讀本檔 → 讀 todo.md → 接著做
+- 影片不存資料庫：教材存 YouTube 不公開／Google 雲端硬碟連結（lessons.videos 陣列），videoEl() 嵌入播放。直接上傳影片需 Firebase Storage＝Blaze 付費方案，未開。
+- GitHub 上傳前從 API 取檔要加 `?ref=main&t=時間`，否則可能拿到舊快取版本。
+- 權限：viewer / trainer / editor（可編輯教材，修改進 drafts 送審）/ admin（Google 登入：firebase-config EDITORS 建立者＋ admins/{email} 共同管理員）。
+- 示範模式 onRole 同步回呼 → 用 queueMicrotask 延後，避免 const TDZ 錯誤。

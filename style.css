@@ -89,3 +89,12 @@ button:disabled { opacity: .4; }
 .photos img { cursor: zoom-in; }
 .lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.85); display: grid; place-items: center; padding: 12px; }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.note { display: block; background: #fff4d6; color: #6b4e00; border-radius: 10px; padding: 10px 12px; text-decoration: none; font-size: 14px; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eee; color: var(--muted); }
+.tag.pending { background: #fff4d6; color: #8a5a00; }
+.tag.rejected { background: #fde7e5; color: var(--red); }
+.draft { display: grid; gap: 6px; }
+.draft.off b { color: var(--muted); }
+.gapTop { margin-top: 18px; margin-bottom: 8px; }
+details.card summary { cursor: pointer; color: var(--muted); }
+details.card .lessonview { border: 0; padding: 0; margin-top: 10px; }
