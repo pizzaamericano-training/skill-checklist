@@ -235,7 +235,8 @@ function showLesson(id) {
       simple && h("div", { class: "simple" }, h("b", {}, t("inShort")), h("p", {}, simple)),
       steps.length && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
       tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
-      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy" }))),
+      (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
+      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => o.remove() }, h("img", { src: p })); document.body.append(o); } }))),
       isAdmin() && h("div", { class: "row end" }, h("a", { class: "btn primary", href: `#/edit/${encodeURIComponent(l.id)}` }, t("edit")))));
 }
 
@@ -261,6 +262,7 @@ function showEdit(id, newCat) {
     const split = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
     const data = {
       cat: v.cat, order: Number(v.order) || 99, active: form.active.checked, photos,
+      videos: split(v.videos).filter((u) => /^https?:\/\//.test(u)),
       zh: { title: v.zhTitle.trim(), simple: v.zhSimple.trim(), steps: split(v.zhSteps), tips: split(v.zhTips) },
       en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: split(v.enSteps), tips: split(v.enTips) },
     };
@@ -277,10 +279,20 @@ function showEdit(id, newCat) {
     h("div", { class: "grid2" },
       h("div", { class: "stack" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), ta("zhSteps", t("zhSteps"), lines(l?.zh?.steps), 8), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
       h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), ta("enSteps", t("enSteps"), lines(l?.en?.steps), 8), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
+    h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("p", { class: "muted small" }, t("videoHelp"))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
     h("div", { class: "row end" }, h("a", { class: "btn", href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, t("save"))));
   form.zhTitle.required = true;
   set(form);
+}
+
+// 影片：YouTube／Google 雲端硬碟連結直接嵌入播放，其他連結顯示成按鈕
+function videoEl(url) {
+  let m, src = null;
+  if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/))) src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`;
+  else if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/))) src = `https://drive.google.com/file/d/${m[1]}/preview`;
+  return src ? h("div", { class: "vid" }, h("iframe", { src, loading: "lazy", allow: "fullscreen; picture-in-picture", allowfullscreen: true }))
+    : h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "▶ " + t("openVideo"));
 }
 
 // 照片縮小成最長邊 900px 的 JPEG，避免資料太大
