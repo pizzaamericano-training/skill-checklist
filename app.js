@@ -497,4 +497,4 @@ function openSign(title, done) {
   dlg.showModal();
 }
 
-if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("./sw.js").catch(() => {});
+// Service Worker 在 index.html 註冊

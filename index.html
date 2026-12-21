@@ -18,6 +18,7 @@
     <button id="authBtn" type="button" hidden>管理員登入</button>
   </div>
 </header>
+<div id="offline" hidden style="background:#fff4d6;color:#6b4e00;text-align:center;padding:6px 12px;font-size:14px">目前沒有網路，顯示的是上次存下的內容。<span lang="en"> / You're offline — showing saved content.</span></div>
 <nav id="nav" hidden></nav>
 <main id="app"><p class="muted">載入中…</p></main>
 
@@ -40,6 +41,25 @@
 </dialog>
 <dialog id="formDlg"></dialog>
 
+<script>
+// 離線提示
+(function () {
+  var bar = document.getElementById("offline");
+  function upd() { bar.hidden = navigator.onLine; }
+  addEventListener("online", upd); addEventListener("offline", upd); upd();
+})();
+// 有新版本時自動換上（只換一次，不會一直重整）
+if ("serviceWorker" in navigator && !/[?&]demo/.test(location.search)) {
+  var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadSW || reloaded) return;
+    var busy = document.querySelector("main form, dialog[open]");
+    if (busy) return; // 正在編輯或簽名時不打斷，下次開啟才換新版
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(function (r) { r.update(); }).catch(function () {});
+}
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
