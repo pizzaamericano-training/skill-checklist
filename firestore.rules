@@ -1,12 +1,30 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdmin() { return request.auth != null && request.auth.token.email in ['kgsd23434@gmail.com']; }
+    function linkPath() { return /databases/$(database)/documents/links/$(request.auth.uid); }
+    function linked() { return request.auth != null && exists(linkPath()); }
+    function inv() { return get(/databases/$(database)/documents/invites/$(get(linkPath()).data.code)).data; }
+    function canView() { return isAdmin() || (linked() && inv().active == true); }
+    function canTrain() { return isAdmin() || (linked() && inv().active == true && inv().role == 'trainer'); }
+
     match /staff/{id} {
-      // 有網址的人都能看
-      allow read: if true;
-      // 只有名單上的帳號能改。可放多個 Gmail。
-      allow write: if request.auth != null
-        && request.auth.token.email in ['kgsd23434@gmail.com'];
+      allow read: if canView();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (canTrain() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checks', 'signs', 'trainer']));
+    }
+    match /cats/{id} { allow read: if canView(); allow write: if isAdmin(); }
+    match /lessons/{id} { allow read: if canView(); allow write: if isAdmin(); }
+    match /invites/{code} {
+      allow read: if isAdmin() || (linked() && get(linkPath()).data.code == code);
+      allow write: if isAdmin();
+    }
+    match /links/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && exists(/databases/$(database)/documents/invites/$(request.resource.data.code));
+      allow delete: if isAdmin();
     }
   }
 }

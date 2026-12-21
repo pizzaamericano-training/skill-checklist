@@ -1,22 +1,28 @@
-# 員工技能確認表 PWA
+# 員工技能確認表 PWA（v2）
 ## 概述
-老美披薩員工技能確認表網頁。有網址可看進度；店長（Google 登入，EDITORS 名單）可打勾、簽名、新增/刪除員工。純靜態，放 GitHub Pages。
+老美披薩員工訓練網頁：進度確認（打勾＋簽名）、教材（中英、可編輯、照片）、邀請連結權限。純靜態放 GitHub Pages，資料在 Firestore。
 ## 檔案結構
-- index.html / style.css / app.js：畫面與路由（#/ 列表、#/s/<id> 員工頁）
-- items.js：確認項目（分組，id 不可改）
-- store.js：資料層，Firestore 或示範模式（localStorage）
-- firebase-config.js：Firebase 設定＋EDITORS；apiKey 為 PASTE 開頭 = 示範模式
-- firestore.rules：讀公開，寫限 email 名單
-- sw.js / manifest.webmanifest / icon.svg：PWA
+- index.html / style.css / app.js：畫面與路由（#/ 進度、#/s/<id> 員工、#/learn、#/l/<id> 教材、#/edit/<id>、#/new/<cat>、#/admin）
+- i18n.js：介面中英文字
+- seed.js：預設教材原稿（只留在本機，不上傳公開 repo；已用瀏覽器一次匯入 Firestore）
+- store.js：資料層＋身分（admin=Google 登入且在 EDITORS；其他人=匿名登入＋邀請碼）。網址加 ?demo 為示範模式
+- firebase-config.js：Firebase 設定＋EDITORS
+- firestore.rules：權限（主控台手動貼上發布）
+- items.js：v1 舊檔，已不使用
 ## 資料格式（改格式必須向下相容）
-Firestore `staff/{id}`：{ name, startDate:"YYYY-MM-DD", createdAt, trainer, checks:{ itemId:{d} }, signs:{ groupId:{ staff:dataURL, trainer:dataURL, date } } }
+- staff/{id}: { name, startDate, createdAt, trainer, checks:{ lessonId:{d} }, signs:{ catId:{ staff, trainer, date } } }
+- cats/{id}: { zh, en, order }
+- lessons/{id}: { cat, order, active, zh:{title, simple, steps[], tips[]}, en:{...}, photos:[jpeg dataURL] }
+- invites/{code}: { name, role: viewer|trainer, active, createdAt }
+- links/{uid}: { code }
 ## 建置與交付
-無建置。repo kgsd23434-web/skill-checklist，Pages 從 main 根目錄發布。Firebase 專案 skill-checklist-17c72（Firestore asia-east1、Google 登入）。
+無建置。repo kgsd23434-web/skill-checklist（main 根目錄＝Pages）。上傳方式：GitHub 網頁 upload，用 JS DataTransfer 塞檔案。
 ## 預設決策
-- Firebase SDK 10.12.2（gstatic CDN）
-- 簽名存 300x120 PNG dataURL 在文件內（每張約數 KB）
-- 打勾只記日期；帶訓人以員工層級欄位 trainer 記錄
+- 照片壓成最長邊 900px JPEG 存在 lesson 文件內，每課最多 6 張（Spark 方案不用開 Storage）
+- 「簡單說」欄位＝費曼式白話；英文用店內 skill 表英文用語
+- 帶訓人只能改 checks/signs/trainer
 ## 踩過的坑
-- artifact 預覽環境擋 alert/confirm，改用頁內 dialog
+- repo 是公開的：店內 SOP、教材內容不可放進 repo，只放 Firestore（有權限保護）
+- Firebase 規則編輯器是 CodeMirror 6：用 .cm-content cmView.view.dispatch 設值最穩
 - replaceChildren 傳陣列或 null 會變成文字，統一用 set() 過濾
 ## 恢復：讀本檔 → 讀 todo.md → 接著做

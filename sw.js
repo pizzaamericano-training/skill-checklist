@@ -1,6 +1,6 @@
 // 快取網頁本身，讓它可以加到手機桌面、開啟更快。資料一律即時從 Firebase 讀。
-const CACHE = "skill-v2";
-const SHELL = ["./", "index.html", "style.css", "app.js", "store.js", "items.js", "firebase-config.js", "manifest.webmanifest", "icon.svg"];
+const CACHE = "skill-v3";
+const SHELL = ["./", "index.html", "style.css", "app.js", "store.js", "items.js", "firebase-config.js", "i18n.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

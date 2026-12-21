@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>員工技能確認表</title>
-<meta name="claude:search" content="員工技能確認表網頁，列出每位員工的訓練進度條。點進員工可逐項打勾、記錄日期，並讓員工與帶訓人用手指簽名。紅色標題列、白色卡片的手機 App 風格。">
 <meta name="theme-color" content="#b3261e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
@@ -13,30 +12,33 @@
 </head>
 <body>
 <header>
-  <a href="#/" class="title">員工技能確認表</a>
-  <button id="authBtn" type="button">…</button>
+  <a href="#/" class="title" id="title">員工技能確認表</a>
+  <div class="hbtns">
+    <button id="langBtn" type="button">EN</button>
+    <button id="authBtn" type="button" hidden>管理員登入</button>
+  </div>
 </header>
-<p id="demo" class="demo" hidden>示範模式：還沒設定 Firebase，資料只存在這台裝置上。</p>
-<main id="app"></main>
+<nav id="nav" hidden></nav>
+<main id="app"><p class="muted">載入中…</p></main>
 
 <dialog id="signDlg">
   <h3></h3>
-  <p class="muted small">請在框內簽名</p>
+  <p class="muted small"></p>
   <canvas></canvas>
-  <div class="row">
-    <button type="button" data-clear>重寫</button>
-    <button type="button" data-cancel>取消</button>
-    <button type="button" data-ok class="primary">確認</button>
+  <div class="row end">
+    <button type="button" data-clear></button>
+    <button type="button" data-cancel></button>
+    <button type="button" data-ok class="primary"></button>
   </div>
 </dialog>
-
 <dialog id="askDlg">
-  <p></p>
-  <div class="row">
-    <button type="button" data-no>取消</button>
-    <button type="button" data-yes class="primary">確定</button>
+  <p class="pre"></p>
+  <div class="row end">
+    <button type="button" data-no></button>
+    <button type="button" data-yes class="primary"></button>
   </div>
 </dialog>
+<dialog id="formDlg"></dialog>
 
 <script type="module" src="app.js"></script>
 </body>

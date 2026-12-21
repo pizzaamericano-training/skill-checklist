@@ -1,85 +1,101 @@
-// 資料層：有 Firebase 設定就用 Firestore，沒有就用示範模式（localStorage）。
+// 資料層：Firestore（正式）或示範模式（網址加 ?demo，資料只存在這台裝置）。
 import { firebaseConfig, EDITORS } from "./firebase-config.js";
-export { EDITORS };
 
-export const DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("PASTE");
+const params = new URLSearchParams(location.search);
+export const DEMO = firebaseConfig.apiKey.startsWith("PASTE") || params.has("demo");
 
-const V = "10.12.2";
-const CDN = `https://www.gstatic.com/firebasejs/${V}`;
+// 邀請碼：網址 ?i=xxxx → 記在這台裝置，然後從網址拿掉
+const urlCode = params.get("i");
+if (urlCode) {
+  try { localStorage.setItem("inviteCode", urlCode); } catch {}
+  params.delete("i");
+  const q = params.toString();
+  history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+}
+const inviteCode = () => { try { return localStorage.getItem("inviteCode") || urlCode; } catch { return urlCode; } };
 
-function today() {
+export function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-export { today };
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 20);
 
 let impl;
 
 if (DEMO) {
-  const KEY = "skill-demo";
-  const listeners = new Set();
-  const load = () => {
-    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+  const KEY = "skill-demo-v2";
+  const subs = new Set();
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  let db = load();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} subs.forEach((f) => f()); };
+  const split = (p) => p.split("/");
+  const setPath = (o, path, v) => {
+    const ks = path.split(".");
+    ks.slice(0, -1).forEach((k) => (o = o[k] = o[k] || {}));
+    if (v === null) delete o[ks.at(-1)]; else o[ks.at(-1)] = v;
   };
-  const save = (all) => {
-    try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
-    listeners.forEach((fn) => fn());
-  };
-  const setPath = (obj, path, val) => {
-    const keys = path.split(".");
-    let o = obj;
-    keys.slice(0, -1).forEach((k) => (o = o[k] = o[k] || {}));
-    if (val === null) delete o[keys.at(-1)];
-    else o[keys.at(-1)] = val;
-  };
-  const on = (fn) => { listeners.add(fn); fn(); return () => listeners.delete(fn); };
+  const on = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
+  const role = params.get("role") || "admin";
   impl = {
-    onAuth: (cb) => { cb({ email: "示範模式" }); return () => {}; },
-    login: async () => {},
-    logout: async () => {},
-    watchList: (cb) => on(() => cb(Object.entries(load()).map(([id, v]) => ({ id, ...v })))),
-    watchStaff: (id, cb) => on(() => { const v = load()[id]; cb(v ? { id, ...v } : null); }),
-    addStaff: async (name, startDate) => {
-      const all = load();
-      const id = Math.random().toString(36).slice(2, 10);
-      all[id] = { name, startDate, createdAt: Date.now(), checks: {}, signs: {} };
-      save(all);
-      return id;
-    },
-    update: async (id, path, val) => {
-      const all = load();
-      if (!all[id]) return;
-      setPath(all[id], path, val);
-      save(all);
-    },
-    remove: async (id) => { const all = load(); delete all[id]; save(all); },
+    onRole: (cb) => { cb({ role, name: "示範" }); return () => {}; },
+    loginAdmin: async () => {}, logout: async () => {},
+    watchCol: (c, cb) => on(() => cb(Object.entries(db[c] || {}).map(([id, v]) => ({ id, ...v })))),
+    watchDoc: (p, cb) => on(() => { const [c, id] = split(p); const v = db[c]?.[id]; cb(v ? { id, ...v } : null); }),
+    add: async (c, data) => { const id = newCode().slice(0, 10); (db[c] ||= {})[id] = data; save(); return id; },
+    set: async (p, data) => { const [c, id] = split(p); (db[c] ||= {})[id] = { ...(db[c][id] || {}), ...data }; save(); },
+    upd: async (p, obj) => { const [c, id] = split(p); const d = db[c]?.[id]; if (!d) return; for (const [k, v] of Object.entries(obj)) setPath(d, k, v); save(); },
+    del: async (p) => { const [c, id] = split(p); delete db[c]?.[id]; save(); },
+    batchSet: async (items) => { for (const [p, data] of items) { const [c, id] = split(p); (db[c] ||= {})[id] = data; } save(); },
   };
 } else {
+  const CDN = "https://www.gstatic.com/firebasejs/10.12.2";
   const [{ initializeApp }, fs, au] = await Promise.all([
-    import(`${CDN}/firebase-app.js`),
-    import(`${CDN}/firebase-firestore.js`),
-    import(`${CDN}/firebase-auth.js`),
+    import(`${CDN}/firebase-app.js`), import(`${CDN}/firebase-firestore.js`), import(`${CDN}/firebase-auth.js`),
   ]);
   const app = initializeApp(firebaseConfig);
   const db = fs.getFirestore(app);
   const auth = au.getAuth(app);
-  const col = fs.collection(db, "staff");
+  const ref = (p) => fs.doc(db, ...p.split("/"));
+  const snapList = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
   impl = {
-    onAuth: (cb) => au.onAuthStateChanged(auth, cb),
-    login: () => au.signInWithPopup(auth, new au.GoogleAuthProvider()),
-    logout: () => au.signOut(auth),
-    watchList: (cb, err) =>
-      fs.onSnapshot(col, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))), err),
-    watchStaff: (id, cb, err) =>
-      fs.onSnapshot(fs.doc(col, id), (d) => cb(d.exists() ? { id: d.id, ...d.data() } : null), err),
-    addStaff: async (name, startDate) => {
-      const ref = await fs.addDoc(col, { name, startDate, createdAt: Date.now(), checks: {}, signs: {} });
-      return ref.id;
+    onRole: (cb) => {
+      let stop = null;
+      return au.onAuthStateChanged(auth, async (u) => {
+        if (stop) { stop(); stop = null; }
+        if (!u) {
+          if (inviteCode()) au.signInAnonymously(auth).catch(() => cb({ role: "none", reason: "error" }));
+          else cb({ role: "none" });
+          return;
+        }
+        if (!u.isAnonymous) {
+          cb(EDITORS.includes(u.email) ? { role: "admin", name: u.displayName || u.email } : { role: "none", reason: "notAdmin", email: u.email });
+          return;
+        }
+        const code = inviteCode();
+        if (!code) { cb({ role: "none" }); return; }
+        try { await fs.setDoc(ref(`links/${u.uid}`), { code }); } catch { cb({ role: "none", reason: "badLink" }); return; }
+        stop = fs.onSnapshot(ref(`invites/${code}`),
+          (s) => { const d = s.data(); cb(d && d.active ? { role: d.role, name: d.name } : { role: "none", reason: "badLink" }); },
+          () => cb({ role: "none", reason: "badLink" }));
+      });
     },
-    update: (id, path, val) =>
-      fs.updateDoc(fs.doc(col, id), { [path]: val === null ? fs.deleteField() : val }),
-    remove: (id) => fs.deleteDoc(fs.doc(col, id)),
+    loginAdmin: () => au.signInWithPopup(auth, new au.GoogleAuthProvider()),
+    logout: () => au.signOut(auth),
+    watchCol: (c, cb, err) => fs.onSnapshot(fs.collection(db, c), (s) => cb(snapList(s)), err),
+    watchDoc: (p, cb, err) => fs.onSnapshot(ref(p), (d) => cb(d.exists() ? { id: d.id, ...d.data() } : null), err),
+    add: async (c, data) => (await fs.addDoc(fs.collection(db, c), data)).id,
+    set: (p, data) => fs.setDoc(ref(p), data, { merge: true }),
+    upd: (p, obj) => fs.updateDoc(ref(p), Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v === null ? fs.deleteField() : v]))),
+    del: (p) => fs.deleteDoc(ref(p)),
+    batchSet: async (items) => {
+      for (let i = 0; i < items.length; i += 400) {
+        const b = fs.writeBatch(db);
+        items.slice(i, i + 400).forEach(([p, data]) => b.set(ref(p), data));
+        await b.commit();
+      }
+    },
   };
 }
 
 export const store = impl;
+export { EDITORS };
