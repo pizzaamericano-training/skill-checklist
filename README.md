@@ -1,6 +1,6 @@
 # 員工技能確認表
 
-網址：https://kgsd23434-web.github.io/skill-checklist/
+網址：https://pizzaamericano-training.github.io/skill-checklist/
 
 - 管理員（kgsd23434@gmail.com）按「管理員登入」用 Google 登入一次，之後手機會記住。
 - 其他人：管理員在「管理」頁新增邀請，把專屬連結傳給對方，點開就能看，不用登入。

@@ -16,7 +16,7 @@
 - invites/{code}: { name, role: viewer|trainer, active, createdAt }
 - links/{uid}: { code }
 ## 建置與交付
-無建置。repo kgsd23434-web/skill-checklist（main 根目錄＝Pages）。上傳方式：GitHub 網頁 upload，用 JS DataTransfer 塞檔案。
+無建置。repo pizzaamericano-training/skill-checklist（main 根目錄＝Pages）。上傳方式：GitHub 網頁 upload，用 JS DataTransfer 塞檔案。
 ## 預設決策
 - 照片壓成最長邊 900px JPEG 存在 lesson 文件內，每課最多 6 張（Spark 方案不用開 Storage）
 - 「簡單說」欄位＝費曼式白話；英文用店內 skill 表英文用語
@@ -31,3 +31,4 @@
 - 權限：viewer / trainer / editor（可編輯教材，修改進 drafts 送審）/ admin（Google 登入：建立者 pizzaamericano.trainingplan@gmail.com 寫在 firebase-config.js 與 firestore.rules；其他管理員存 admins/{email}）。
 - 示範模式 onRole 同步回呼 → 用 queueMicrotask 延後，避免 const TDZ 錯誤。
 - 改網站檔案後把 sw.js 的 VERSION 加 1。Claude 內建瀏覽器不支援 Service Worker，離線測試用本機 Playwright（context.set_offline）。
+- 正式網址 https://pizzaamericano-training.github.io/skill-checklist/ ；repo pizzaamericano-training/skill-checklist（GitHub 組織，擁有者：店用帳號 pizzaamericanotrainingplan-bit 與 kgsd23434-web）。

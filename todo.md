@@ -14,5 +14,8 @@
 
 - [x] 搬家①：Firebase 加店用帳號為擁有者（邀請待接受）；建立者改 pizzaamericano.trainingplan@gmail.com，Andre 改共同管理員
 
+- [x] 搬家②：GitHub 組織 pizzaamericano-training（店用帳號 pizzaamericanotrainingplan-bit 擁有者邀請待接受），repo 已移轉，新網址已加 Firebase 授權網域
+- [x] 修 nav 顯示 null（CSS [hidden] 被 display 覆蓋）
+
 ## 之後再做
 - [ ] 匯出 PDF 列印存檔

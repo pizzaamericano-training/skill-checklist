@@ -95,7 +95,7 @@ function header() {
   const hs = location.hash;
   const cur = /^#\/(learn|l\/|edit|new)/.test(hs) ? "#/learn" : /^#\/(review|d\/)/.test(hs) ? "#/review" : hs.startsWith("#/admin") ? "#/admin" : "#/";
   $nav.replaceChildren(...tabs.map(([href, l]) => h("a", { href, class: href === cur ? "on" : "" }, l)),
-    canView() ? h("span", { class: "who" }, `${me.name || ""}・${roleName(me.role)}`) : null);
+    ...(canView() ? [h("span", { class: "who" }, `${me.name || ""}・${roleName(me.role)}`)] : []));
   $nav.hidden = !canView();
 }
 $lang.onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("lang", lang); } catch {} route(); };
