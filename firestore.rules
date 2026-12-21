@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function owner() { return request.auth != null && request.auth.token.email in ['pizzaamericano.training@gmail.com']; }
+    function owner() { return request.auth != null && request.auth.token.email in ['pizzaamericano.trainingplan@gmail.com']; }
     function isAdmin() {
       return owner() || (request.auth != null && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())));

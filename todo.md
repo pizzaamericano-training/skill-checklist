@@ -12,7 +12,7 @@
 
 - [x] 施工1：sw.js 離線快取（含 Firebase 程式庫）、自動換新版、離線提示
 
-- [x] 搬家①：Firebase 加店用帳號為擁有者（邀請待接受）；建立者改 pizzaamericano.training@gmail.com，Andre 改共同管理員
+- [x] 搬家①：Firebase 加店用帳號為擁有者（邀請待接受）；建立者改 pizzaamericano.trainingplan@gmail.com，Andre 改共同管理員
 
 ## 之後再做
 - [ ] 匯出 PDF 列印存檔

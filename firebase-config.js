@@ -9,4 +9,4 @@ export const firebaseConfig = {
 };
 
 // 可以打勾、簽名、新增員工的 Google 帳號（要同時加進 Firestore 規則）
-export const EDITORS = ["pizzaamericano.training@gmail.com"]; // 建立者（店用帳號，不能在網頁上移除）。其他管理員在網頁「管理」頁新增。
+export const EDITORS = ["pizzaamericano.trainingplan@gmail.com"]; // 建立者（店用帳號，不能在網頁上移除）。其他管理員在網頁「管理」頁新增。

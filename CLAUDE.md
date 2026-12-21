@@ -28,6 +28,6 @@
 ## 恢復：讀本檔 → 讀 todo.md → 接著做
 - 影片不存資料庫：教材存 YouTube 不公開／Google 雲端硬碟連結（lessons.videos 陣列），videoEl() 嵌入播放。直接上傳影片需 Firebase Storage＝Blaze 付費方案，未開。
 - GitHub 上傳前從 API 取檔要加 `?ref=main&t=時間`，否則可能拿到舊快取版本。
-- 權限：viewer / trainer / editor（可編輯教材，修改進 drafts 送審）/ admin（Google 登入：建立者 pizzaamericano.training@gmail.com 寫在 firebase-config.js 與 firestore.rules；其他管理員存 admins/{email}）。
+- 權限：viewer / trainer / editor（可編輯教材，修改進 drafts 送審）/ admin（Google 登入：建立者 pizzaamericano.trainingplan@gmail.com 寫在 firebase-config.js 與 firestore.rules；其他管理員存 admins/{email}）。
 - 示範模式 onRole 同步回呼 → 用 queueMicrotask 延後，避免 const TDZ 錯誤。
 - 改網站檔案後把 sw.js 的 VERSION 加 1。Claude 內建瀏覽器不支援 Service Worker，離線測試用本機 Playwright（context.set_offline）。
