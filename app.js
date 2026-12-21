@@ -98,8 +98,8 @@ store.onRole((r) => {
   me = r;
   if (canView() && !contentOn) {
     contentOn = true;
-    store.watchCol("cats", (c) => { cats = c; if (!/^#\/(edit|new)/.test(location.hash)) route(); });
-    store.watchCol("lessons", (l) => { lessons = l; if (!/^#\/(edit|new)/.test(location.hash)) route(); });
+    store.watchCol("cats", (c) => { cats = c; if (!/^#\/(edit|new)/.test(location.hash) || !$app.querySelector("form")) route(); });
+    store.watchCol("lessons", (l) => { lessons = l; if (!/^#\/(edit|new)/.test(location.hash) || !$app.querySelector("form")) route(); });
   }
   route();
 });
