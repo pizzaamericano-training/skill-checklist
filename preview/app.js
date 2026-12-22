@@ -367,7 +367,7 @@ function showEdit(id, newCat) {
     h("div", { class: "grid2" },
       h("div", { class: "stack" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), ta("zhSteps", t("zhSteps"), lines(l?.zh?.steps), 8), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
       h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), ta("enSteps", t("enSteps"), lines(l?.en?.steps), 8), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
-    h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("p", { class: "muted small" }, t("videoHelp"))),
+    h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("div", { class: "row" }, h("a", { class: "btn", href: "https://www.youtube.com/upload", target: "_blank", rel: "noopener" }, "▶ " + t("ytUpload")), h("p", { class: "muted small", style: "flex:1 1 220px;margin:0" }, t("videoHelp")))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
     h("div", { class: "row end" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
   form.zhTitle.required = true;
