@@ -457,7 +457,7 @@ function showEdit(id, newCat) {
       h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), stepList("en", t("enSteps"), l?.en?.steps), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
     h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("div", { class: "row" }, h("a", { class: "btn", href: "https://www.youtube.com/upload", target: "_blank", rel: "noopener" }, "▶ " + t("ytUpload")), h("p", { class: "muted small", style: "flex:1 1 220px;margin:0" }, t("videoHelp")))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
-    h("div", { class: "row end" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
+    h("div", { class: "row end savebar" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
   form.zhTitle.required = true;
   if (isEditor()) form.prepend(h("p", { class: "note" }, t("editorHint")));
   set(form);
@@ -476,11 +476,37 @@ function videoEl(url) {
 const growTa = (x) => { x.style.height = "auto"; x.style.height = x.scrollHeight + 2 + "px"; };
 const stepsOfForm = (form, key) => [...form.querySelectorAll(`textarea[data-step="${key}"]`)].map((x) => x.value.trim()).filter(Boolean);
 function stepList(key, label, vals) {
-  const list = h("div", { class: "steplist" });
-  const renum = () => [...list.children].forEach((r, i) => { r.querySelector(".sn").textContent = t("stepN", i + 1); });
-  const focusRow = (r) => { const x = r.querySelector("textarea"); x.focus(); r.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  const list = h("div", { class: "steplist", tabindex: "-1" });
+  const count = h("small", { class: "muted" });
+  // 自己畫的右側滑條（手機也一直看得到，可以用手指拖）
+  const thumb = h("div", { class: "sthumb" }), track = h("div", { class: "strk", "aria-hidden": "true" }, thumb);
+  const bar = () => {
+    const { scrollTop: st, scrollHeight: sh, clientHeight: ch } = list;
+    track.hidden = sh <= ch + 1; if (track.hidden) return;
+    const th = Math.max(36, (ch * ch) / sh), max = track.clientHeight - th;
+    thumb.style.height = th + "px"; thumb.style.top = (st / (sh - ch)) * max + "px";
+  };
+  list.addEventListener("scroll", bar, { passive: true });
+  if ("ResizeObserver" in window) new ResizeObserver(bar).observe(list);
+  let drag = null;
+  thumb.onpointerdown = (e) => { e.preventDefault(); thumb.setPointerCapture(e.pointerId); drag = { y: e.clientY, st: list.scrollTop }; };
+  thumb.onpointermove = (e) => {
+    if (!drag) return;
+    const max = track.clientHeight - thumb.offsetHeight, range = list.scrollHeight - list.clientHeight;
+    list.scrollTop = drag.st + (e.clientY - drag.y) * (max > 0 ? range / max : 0);
+  };
+  thumb.onpointerup = thumb.onpointercancel = () => (drag = null);
+  track.onpointerdown = (e) => { if (e.target !== track) return; const r = track.getBoundingClientRect(); list.scrollTop = ((e.clientY - r.top) / r.height) * (list.scrollHeight - list.clientHeight); };
+  const renum = () => { [...list.children].forEach((r, i) => { r.querySelector(".sn").textContent = String(i + 1); }); count.textContent = t("stepCount", list.children.length); requestAnimationFrame(bar); };
+  // 只在框框裡捲動，不帶動整頁
+  const focusRow = (r) => {
+    const x = r.querySelector("textarea"); x.focus({ preventScroll: true });
+    const top = r.offsetTop - list.offsetTop, bottom = top + r.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top - 4;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 4;
+  };
   const row = (v = "") => {
-    const x = h("textarea", { rows: 1, "data-step": key, "aria-label": label, oninput: (e) => growTa(e.target),
+    const x = h("textarea", { rows: 1, "data-step": key, "aria-label": label, oninput: (e) => { growTa(e.target); bar(); },
       onkeydown: (e) => {
         if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
         e.preventDefault(); const n = row(); r.after(n); renum(); focusRow(n);
@@ -494,7 +520,7 @@ function stepList(key, label, vals) {
         let last = r; for (const p of parts.slice(1)) { const n = row(p); last.after(n); last = n; }
         renum();
       } }, v);
-    const r = h("div", { class: "steprow" }, h("span", { class: "sn" }), x,
+    const r = h("div", { class: "steprow" }, h("span", { class: "sn", "aria-hidden": "true" }), x,
       h("div", { class: "sbtn" },
         h("button", { type: "button", "aria-label": t("moveUp"), onclick: () => { if (r.previousElementSibling) { r.previousElementSibling.before(r); renum(); } } }, "↑"),
         h("button", { type: "button", "aria-label": t("moveDown"), onclick: () => { if (r.nextElementSibling) { r.nextElementSibling.after(r); renum(); } } }, "↓"),
@@ -504,7 +530,7 @@ function stepList(key, label, vals) {
   };
   ((vals || []).length ? vals : [""]).forEach((v) => list.append(row(v)));
   renum();
-  return h("div", { class: "field" }, h("span", {}, label), list,
+  return h("div", { class: "field" }, h("div", { class: "row" }, h("span", {}, label), count), h("div", { class: "stepbox" }, list, track),
     h("button", { type: "button", class: "addstep", onclick: () => { const n = row(); list.append(n); renum(); focusRow(n); } }, "＋ " + t("addStep")));
 }
 

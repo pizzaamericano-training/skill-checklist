@@ -67,6 +67,10 @@
   var hd = document.querySelector("header");
   function hh() { document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); }
   if ("ResizeObserver" in window) new ResizeObserver(hh).observe(hd); hh();
+  // 手機底部分頁列的高度（讓「儲存」列剛好停在它上面）
+  var nv = document.getElementById("nav");
+  function nh() { document.documentElement.style.setProperty("--navh", (getComputedStyle(nv).position === "fixed" && !nv.hidden ? nv.offsetHeight : 0) + "px"); }
+  if ("ResizeObserver" in window) new ResizeObserver(nh).observe(nv); addEventListener("resize", nh); nh();
 })();
 // 右上角「⋯」選單：點外面、換頁、按語言／登入後自動收起
 (function () {

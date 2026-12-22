@@ -192,18 +192,23 @@ details.lsn .more { display: inline-block; margin: 6px 0 4px 12px; color: var(--
 .chip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); font-weight: 500; }
 .chip .x { min-height: 32px; min-width: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.125rem; }
 
-/* 步驟編輯器（2026-12-23） */
-.steplist { display: grid; gap: 8px; }
-.steprow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; background: #fffaf7; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-.steprow .sn { font-weight: 700; color: var(--green); font-size: .875rem; padding-top: 10px; white-space: nowrap; }
-.steprow textarea { font: inherit; width: 100%; min-height: 44px; resize: none; overflow: hidden; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); line-height: 1.45; }
-.steprow .sbtn { display: flex; gap: 4px; }
-.steprow .sbtn button { min-width: 36px; min-height: 44px; padding: 0 6px; font-size: 1rem; }
+/* 步驟編輯器：放在固定高度的框框裡（約 5 格），右側有滑條；每格一行，字多自動變高 */
+.stepbox { position: relative; }
+.steplist { display: grid; gap: 6px; align-content: start; max-height: min(340px, 55vh); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 22px 6px 6px; border: 1px solid var(--line); border-radius: 12px; background: #fffaf7; scrollbar-width: none; }
+.steplist::-webkit-scrollbar { display: none; }
+.strk { position: absolute; top: 8px; bottom: 8px; right: 6px; width: 8px; border-radius: 99px; background: #f6dccf; cursor: pointer; }
+.sthumb { position: absolute; left: 0; right: 0; top: 0; border-radius: 99px; background: var(--green); touch-action: none; cursor: grab; }
+.sthumb::before { content: ""; position: absolute; inset: -6px -10px; } /* 手指比較好按 */
+.steprow { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: start; }
+.steprow .sn { display: grid; place-items: center; min-width: 28px; height: 28px; margin-top: 8px; border-radius: 99px; background: var(--green); color: #fff; font-weight: 700; font-size: .8125rem; }
+.steprow textarea { font: inherit; width: 100%; min-height: 44px; resize: none; overflow: hidden; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); line-height: 1.4; }
+.steprow .sbtn { display: flex; gap: 2px; }
+.steprow .sbtn button { min-width: 32px; min-height: 44px; padding: 0 4px; font-size: .9375rem; background: #fff; }
 .steprow .sbtn .sx { color: #b52a17; }
-.addstep { margin-top: 8px; width: 100%; border-style: dashed; color: var(--green); font-weight: 600; }
-@media (max-width: 480px) {
-  .steprow { grid-template-columns: 1fr auto; }
-  .steprow .sn { grid-column: 1 / -1; padding-top: 0; }
-}
+.addstep { margin-top: 6px; width: 100%; border-style: dashed; color: var(--green); font-weight: 600; }
+/* 取消／儲存固定在畫面底部（手機要在分頁列上面） */
+.savebar { position: sticky; bottom: 0; z-index: 4; margin: 0 -16px -14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 16px rgba(0,73,30,.08); border-radius: 0 0 12px 12px; }
+@media (max-width: 719px) { .savebar { bottom: var(--navh, 64px); padding-bottom: 10px; } }
 .help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; line-height: 1.55; }
 .help .tag { white-space: nowrap; }
