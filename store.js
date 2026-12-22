@@ -83,7 +83,7 @@ if (DEMO) {
           () => cb({ role: "none", reason: "badLink" }));
       });
     },
-    loginAdmin: () => au.signInWithPopup(auth, new au.GoogleAuthProvider()),
+    loginAdmin: () => { const p = new au.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return au.signInWithPopup(auth, p); }, // 每次都讓人選帳號
     logout: () => au.signOut(auth),
     watchCol: (c, cb, err) => fs.onSnapshot(fs.collection(db, c), (s) => cb(snapList(s)), err),
     watchWhere: (c, k, v, cb, err) => fs.onSnapshot(fs.query(fs.collection(db, c), fs.where(k, "==", v)), (s) => cb(snapList(s)), err),
