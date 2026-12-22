@@ -159,7 +159,7 @@ function header() {
   document.getElementById("title").textContent = t("app");
   $lang.textContent = t("lang");
   $auth.textContent = me.role === "admin" ? t("logout") : t("adminLogin");
-  $auth.hidden = DEMO || (me.role !== "admin" && me.role !== "none");
+  $auth.hidden = DEMO; // 一律顯示：用過員工連結的手機也能直接登入管理員
   const np = pending().length;
   const tabs = canView() ? [["#/", t("progress"), "progress"], ["#/learn", t("learn"), "learn"],
     ...(isAdmin() ? [["#/review", t("review"), "review", np], ["#/admin", t("admin"), "admin"]] : []),
@@ -191,6 +191,8 @@ try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 
 // 等整個檔案載入完才開始（示範模式會立刻回呼）
 queueMicrotask(() => store.onRole((r) => {
+  // 員工的手機按了「管理員登入」但選到不是管理員的帳號：提示後自動登出，回到原本的員工身分
+  if (r.reason === "notAdmin" && myLink()) { notify(t("notAdmin")); store.logout(); return; }
   me = r;
   if (canView() && !contentOn) {
     contentOn = true;
