@@ -191,3 +191,19 @@ details.lsn .more { display: inline-block; margin: 6px 0 4px 12px; color: var(--
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); font-weight: 500; }
 .chip .x { min-height: 32px; min-width: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.125rem; }
+
+/* 步驟編輯器（2026-12-23） */
+.steplist { display: grid; gap: 8px; }
+.steprow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; background: #fffaf7; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.steprow .sn { font-weight: 700; color: var(--green); font-size: .875rem; padding-top: 10px; white-space: nowrap; }
+.steprow textarea { font: inherit; width: 100%; min-height: 44px; resize: none; overflow: hidden; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); line-height: 1.45; }
+.steprow .sbtn { display: flex; gap: 4px; }
+.steprow .sbtn button { min-width: 36px; min-height: 44px; padding: 0 6px; font-size: 1rem; }
+.steprow .sbtn .sx { color: #b52a17; }
+.addstep { margin-top: 8px; width: 100%; border-style: dashed; color: var(--green); font-weight: 600; }
+@media (max-width: 480px) {
+  .steprow { grid-template-columns: 1fr auto; }
+  .steprow .sn { grid-column: 1 / -1; padding-top: 0; }
+}
+.help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; line-height: 1.55; }
+.help .tag { white-space: nowrap; }
