@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>員工技能確認表（新版預覽）</title>
+<meta name="theme-color" content="#EB4731">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;500;600;700&display=swap">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon.svg">
+<link rel="apple-touch-icon" href="../icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a href="#/" class="title" id="title">員工技能確認表</a>
+  <button id="menuBtn" class="menuBtn" type="button" aria-label="選單 Menu" aria-haspopup="true" aria-expanded="false">⋯</button>
+  <div id="menu" class="menu" hidden>
+    <div id="who" class="mwho" hidden></div>
+    <div class="mrow"><span id="fsLabel">字體大小</span>
+      <span class="fsbox"><button id="fsDown" class="fs" type="button" aria-label="字體變小 Smaller text">A－</button><button id="fsUp" class="fs" type="button" aria-label="字體變大 Larger text">A＋</button></span></div>
+    <button id="langBtn" class="mitem" type="button">EN</button>
+    <button id="authBtn" class="mitem" type="button" hidden>管理員登入</button>
+  </div>
+</header>
+<div id="offline" hidden style="background:#fff4d6;color:#6b4e00;text-align:center;padding:6px 12px;font-size:14px">目前沒有網路，顯示的是上次存下的內容。<span lang="en"> / You're offline — showing saved content.</span></div>
+<nav id="nav" hidden></nav>
+<main id="app"><p class="muted">載入中…</p></main>
+
+<dialog id="signDlg">
+  <h3></h3>
+  <p class="muted small"></p>
+  <canvas></canvas>
+  <div class="row end">
+    <button type="button" data-clear></button>
+    <button type="button" data-cancel></button>
+    <button type="button" data-ok class="primary"></button>
+  </div>
+</dialog>
+<dialog id="askDlg">
+  <p class="pre"></p>
+  <div class="row end">
+    <button type="button" data-no></button>
+    <button type="button" data-yes class="primary"></button>
+  </div>
+</dialog>
+<dialog id="formDlg"></dialog>
+
+<script>
+// 字體縮放：5 段，最小 90%、最大 140%，每台裝置記住自己的設定
+(function () {
+  var L = [0.9, 1, 1.1, 1.25, 1.4], i = 1;
+  try { var v = +localStorage.getItem("fs"); if (v >= 0 && v < L.length) i = v; } catch (e) {}
+  var dn = document.getElementById("fsDown"), up = document.getElementById("fsUp");
+  function apply() {
+    document.documentElement.style.fontSize = (16 * L[i]) + "px";
+    dn.disabled = i === 0; up.disabled = i === L.length - 1;
+    try { localStorage.setItem("fs", i); } catch (e) {}
+  }
+  dn.onclick = function () { if (i > 0) { i--; apply(); } };
+  up.onclick = function () { if (i < L.length - 1) { i++; apply(); } };
+  apply();
+  // 頁首高度會隨字體改變，讓下方分頁列黏在正確位置
+  var hd = document.querySelector("header");
+  function hh() { document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); }
+  if ("ResizeObserver" in window) new ResizeObserver(hh).observe(hd); hh();
+})();
+// 右上角「⋯」選單：點外面、換頁、按語言／登入後自動收起
+(function () {
+  var btn = document.getElementById("menuBtn"), m = document.getElementById("menu");
+  function set(o) { m.hidden = !o; btn.setAttribute("aria-expanded", o ? "true" : "false"); }
+  btn.onclick = function (e) { e.stopPropagation(); set(m.hidden); };
+  document.addEventListener("click", function (e) { if (!m.hidden && !m.contains(e.target)) set(false); });
+  m.addEventListener("click", function (e) { if (e.target.closest(".mitem")) set(false); });
+  addEventListener("hashchange", function () { set(false); });
+  addEventListener("keydown", function (e) { if (e.key === "Escape") set(false); });
+})();
+// 離線提示
+(function () {
+  var bar = document.getElementById("offline");
+  function upd() { bar.hidden = navigator.onLine; }
+  addEventListener("online", upd); addEventListener("offline", upd); upd();
+})();
+// 有新版本時自動換上（只換一次，不會一直重整）
+if (false && "serviceWorker" in navigator && !/[?&]demo/.test(location.search)) {
+  var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadSW || reloaded) return;
+    var busy = document.querySelector("main form, dialog[open]");
+    if (busy) return; // 正在編輯或簽名時不打斷，下次開啟才換新版
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(function (r) { r.update(); }).catch(function () {});
+}
+</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
