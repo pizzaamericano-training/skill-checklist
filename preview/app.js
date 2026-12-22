@@ -313,7 +313,12 @@ function lessonArticle(l, extra) {
       steps.length && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
       tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
       (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
-      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("img", { src: p })); document.body.append(o); modalOpen(() => o.remove()); } }))),
+      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map(photoNorm).map((p) => {
+        const img = h("img", { alt: p.cap || f(l, "title"), loading: "lazy" });
+        photoSrc(p).then((src) => { if (src) img.src = src; });
+        img.onclick = () => { if (!img.src) return; const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("figure", {}, h("img", { src: img.src }), p.cap && h("figcaption", {}, p.cap))); document.body.append(o); modalOpen(() => o.remove()); };
+        return h("figure", { class: "pfig" }, img, p.cap && h("figcaption", {}, p.cap));
+      })),
       extra);
 }
 
@@ -324,16 +329,21 @@ function showEdit(id, newCat) {
   // 編輯者若已有送審中的版本，就接著改那一版
   const myDraft = isEditor() && id ? pending().find((d) => d.lessonId === id) : null;
   const l = myDraft ? { ...l0, ...myDraft.data, id } : l0;
-  let photos = [...(l?.photos || [])];
+  let photos = (l?.photos || []).map(photoNorm);
   const lines = (a) => (a || []).join("\n");
   const ta = (name, label, value, rows = 5) => h("label", { class: "field" }, h("span", {}, label), h("textarea", { name, rows }, value || ""));
   const inp = (name, label, value) => h("label", { class: "field" }, h("span", {}, label), h("input", { name, value: value || "" }));
   const $ph = h("div", { class: "photos edit" });
-  const drawPhotos = () => $ph.replaceChildren(...photos.map((p, i) => h("div", { class: "ph" }, h("img", { src: p }),
-    h("button", { type: "button", class: "x", "aria-label": "remove", onclick: () => { photos.splice(i, 1); drawPhotos(); } }, "×"))));
+  const drawPhotos = () => $ph.replaceChildren(...photos.map((p, i) => {
+    const img = h("img", { alt: "" });
+    photoSrc(p).then((src) => { if (src) img.src = src; });
+    return h("div", { class: "ph" }, h("div", { class: "phimg" }, img,
+        h("button", { type: "button", class: "x", "aria-label": "remove", onclick: () => { photos.splice(i, 1); drawPhotos(); } }, "×")),
+      h("textarea", { rows: 2, class: "cap", placeholder: t("capPh"), oninput: (e) => { p.cap = e.target.value; } }, p.cap || ""));
+  }));
   drawPhotos();
   const file = h("input", { type: "file", accept: "image/*", multiple: true, onchange: async (e) => {
-    for (const fl of e.target.files) { if (photos.length >= 6) { notify(t("photoMax")); break; } photos.push(await shrink(fl)); }
+    for (const fl of e.target.files) { if (photos.length >= PHOTO_MAX) { notify(t("photoMax")); break; } photos.push({ src: await shrink(fl), cap: "" }); }
     e.target.value = ""; drawPhotos();
   } });
   const form = h("form", { class: "card stack", onsubmit: async (e) => {
@@ -347,6 +357,7 @@ function showEdit(id, newCat) {
       en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: split(v.enSteps), tips: split(v.enTips) },
     };
     data.updatedAt = Date.now();
+    try { data.photos = await savePhotos(photos); } catch (err) { return fail(err); }
     try {
       if (isEditor()) {
         await store.add("drafts", { lessonId: l?.id || null, data, uid: me.uid, by: me.name || "", status: "pending", createdAt: Date.now() });
@@ -378,23 +389,46 @@ function showEdit(id, newCat) {
 // 影片：YouTube／Google 雲端硬碟連結直接嵌入播放，其他連結顯示成按鈕
 function videoEl(url) {
   let m, src = null;
-  if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/))) src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`;
+  if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/))) src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&playsinline=1`;
   else if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/))) src = `https://drive.google.com/file/d/${m[1]}/preview`;
   return src ? h("div", { class: "vid" }, h("iframe", { src, loading: "lazy", allow: "fullscreen; picture-in-picture", allowfullscreen: true }))
     : h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "▶ " + t("openVideo"));
 }
 
-// 照片縮小成最長邊 900px 的 JPEG，避免資料太大
+// ── 照片：每張存成 media/{id} 一份（一份上限 1MB），教材只記 { id, cap } ──
+const PHOTO_MAX = 12;
+const mediaCache = new Map();
+// 舊資料是一串圖片字串；新資料是 { id, cap }；剛選的照片是 { src, cap }
+const photoNorm = (p) => typeof p === "string" ? { src: p, cap: "" } : { ...p };
+function photoSrc(p) {
+  if (p.src) return Promise.resolve(p.src);
+  if (!p.id) return Promise.resolve(null);
+  if (!mediaCache.has(p.id)) mediaCache.set(p.id, store.get(`media/${p.id}`).then((d) => d?.data || null).catch(() => { mediaCache.delete(p.id); return null; }));
+  return mediaCache.get(p.id);
+}
+async function savePhotos(list) {
+  const out = [];
+  for (const p of list) {
+    let id = p.id;
+    if (!id && p.src) { id = await store.add("media", { data: p.src, createdAt: Date.now(), by: me.name || "" }); mediaCache.set(id, Promise.resolve(p.src)); }
+    if (id) out.push({ id, cap: (p.cap || "").trim() });
+  }
+  return out;
+}
+
+// 照片縮小成最長邊 1280px 的 JPEG（每張約 150–300KB）
 function shrink(fileObj) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
-      res(c.toDataURL("image/jpeg", 0.7));
+      let q = 0.8, out = c.toDataURL("image/jpeg", q);
+      while (out.length > 700000 && q > 0.4) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+      res(out);
     };
     img.onerror = rej;
     img.src = URL.createObjectURL(fileObj);
