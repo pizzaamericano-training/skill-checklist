@@ -452,13 +452,26 @@ function showEdit(id, newCat) {
     h("div", { class: "grid2" },
       h("label", { class: "field" }, h("span", {}, t("order")), h("input", { name: "order", type: "number", step: "any", value: l?.order ?? lessonsOf(newCat, true).length + 1 })),
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "active", checked: l ? l.active !== false : true }), t("active"))),
-    h("div", { class: "grid2" },
-      h("div", { class: "stack" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), stepList("zh", t("zhSteps"), l?.zh?.steps), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
-      h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), stepList("en", t("enSteps"), l?.en?.steps), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
+    langTabs(),
+    h("div", { class: "langpanes" },
+      h("div", { class: "stack", "data-lang": "zh" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), stepList("zh", t("zhSteps"), l?.zh?.steps), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
+      h("div", { class: "stack", "data-lang": "en", hidden: true }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), stepList("en", t("enSteps"), l?.en?.steps), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
     h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("div", { class: "row" }, h("a", { class: "btn", href: "https://www.youtube.com/upload", target: "_blank", rel: "noopener" }, "▶ " + t("ytUpload")), h("p", { class: "muted small", style: "flex:1 1 220px;margin:0" }, t("videoHelp")))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
     h("div", { class: "row end savebar" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
+  // 中文／English 切換：一次只顯示一種語言，欄位比較寬
+  function langTabs() {
+    const btn = (k, label) => h("button", { type: "button", class: "segbtn" + (k === "zh" ? " on" : ""), "data-k": k, onclick: () => showLang(k) }, label);
+    return h("div", { class: "seg", role: "tablist" }, btn("zh", "中文"), btn("en", "English"));
+  }
+  function showLang(k) {
+    form.querySelectorAll(".segbtn").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+    form.querySelectorAll("[data-lang]").forEach((d) => (d.hidden = d.dataset.lang !== k));
+    form.querySelectorAll(`[data-lang="${k}"] textarea`).forEach(growTa);
+  }
   form.zhTitle.required = true;
+  // 中文標題沒填時，切回中文再讓瀏覽器提示
+  form.querySelector("button.primary").addEventListener("click", () => { if (!form.zhTitle.value.trim()) showLang("zh"); });
   if (isEditor()) form.prepend(h("p", { class: "note" }, t("editorHint")));
   set(form);
 }

@@ -212,3 +212,9 @@ details.lsn .more { display: inline-block; margin: 6px 0 4px 12px; color: var(--
 @media (max-width: 719px) { .savebar { bottom: var(--navh, 64px); padding-bottom: 10px; } }
 .help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; line-height: 1.55; }
 .help .tag { white-space: nowrap; }
+
+/* 中文／English 切換 */
+.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #f6dccf; justify-self: start; align-self: flex-start; width: max-content; }
+.segbtn { border: 0; background: transparent; padding: 8px 20px; border-radius: 999px; font: inherit; font-weight: 600; color: var(--green); cursor: pointer; min-height: 40px; }
+.segbtn.on { background: var(--green); color: #fff; }
+.langpanes > [hidden] { display: none !important; }
