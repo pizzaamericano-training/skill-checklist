@@ -8,7 +8,8 @@ const $lang = document.getElementById("langBtn");
 
 let lang = (() => { try { return localStorage.getItem("lang") || "zh"; } catch { return "zh"; } })();
 let me = { role: "loading" };
-let cats = [], lessons = [];
+let cats = [], lessons = [], people = [];
+const openLessons = new Set(); // 員工頁上展開中的流程（重畫時保持展開）
 let contentOn = false, viewUnsub = null;
 const keepForm = () => /^#\/(edit|new)/.test(location.hash) && $app.querySelector("form");
 
@@ -43,10 +44,28 @@ const sortBy = (a, k = "order") => [...a].sort((x, y) => (x[k] ?? 999) - (y[k] ?
 const visibleCats = () => sortBy(cats);
 const lessonsOf = (cid, all = isAdmin()) => sortBy(lessons.filter((l) => l.cat === cid && (all || l.active !== false)));
 const trackLessons = () => { const ids = new Set(cats.map((c) => c.id)); return lessons.filter((l) => l.active !== false && ids.has(l.cat)); };
-const pct = (s) => {
-  const ls = trackLessons(); const done = ls.filter((l) => s.checks?.[l.id]).length;
-  return { done, total: ls.length, p: ls.length ? Math.round((done / ls.length) * 100) : 0 };
+// 每個步驟就是一個要打勾的小項；步驟的代號存在 lesson.sids（舊資料沒有就用 s1、s2…）
+const stepsOf = (l) => {
+  const zh = l.zh?.steps || [];
+  if (!zh.length) return [{ id: "_", text: f(l, "title") }];
+  const loc = f(l, "steps") || zh;
+  return zh.map((x, i) => ({ id: l.sids?.[i] || `s${i + 1}`, text: loc[i] || x }));
 };
+const stepDone = (s, l, st) => s.steps?.[l.id]?.[st.id];
+const pct = (s) => {
+  let done = 0, total = 0;
+  for (const l of trackLessons()) for (const st of stepsOf(l)) { total++; if (stepDone(s, l, st)) done++; }
+  return { done, total, p: total ? Math.round((done / total) * 100) : 0 };
+};
+// 打勾時選老師（記住上一次選的人）
+async function pickTeacher() {
+  if (!people.length) { await notify(t("noPeople")); return null; }
+  let last = ""; try { last = localStorage.getItem("lastTeacher") || ""; } catch {}
+  const v = await formDlg(t("pickTeacher"), [{ name: "who", label: t("teacher"), type: "select", value: people.some((p) => p.name === last) ? last : people[0].name, options: people.map((p) => [p.name, p.name]) }]);
+  if (!v?.who) return null;
+  try { localStorage.setItem("lastTeacher", v.who); } catch {}
+  return v.who;
+}
 
 // ── 手機返回鍵：頁面靠網址 #；對話框／大圖開著時多記一筆，按返回只關掉它 ──
 let modalClose = null, pendingBack = null;
@@ -151,6 +170,7 @@ queueMicrotask(() => store.onRole((r) => {
     contentOn = true;
     store.watchCol("cats", (c) => { cats = c; if (!keepForm()) route(); });
     store.watchCol("lessons", (l) => { lessons = l; if (!keepForm()) route(); });
+    store.watchCol("people", (p) => { people = sortBy(p); if (!keepForm()) route(); }, () => {});
   }
   if (canEdit() && !draftsOn) {
     draftsOn = true;
@@ -237,25 +257,32 @@ function showStaff(id) {
     const groups = visibleCats().map((c) => {
       const ls = lessonsOf(c.id, false);
       if (!ls.length) return null;
-      const gDone = ls.filter((l) => s.checks?.[l.id]).length;
-      const sign = s.signs?.[c.id] || {};
-      const box = (who, title) => h("div", { class: "sig" }, h("div", { class: "muted small" }, title),
-        sign[who] ? h("img", { src: sign[who], alt: title }) : h("div", { class: "sig-empty" }, t("notSigned")),
-        ed && h("button", { type: "button", onclick: () => openSign(title, (url) => upd({ [`signs.${c.id}.${who}`]: url, [`signs.${c.id}.date`]: today() })) }, sign[who] ? t("resign") : t("sign")),
-        ed && sign[who] && h("button", { type: "button", class: "link", onclick: async () => { if (await ask(t("confirmClear", title))) upd({ [`signs.${c.id}.${who}`]: null }); } }, t("clear")));
+      const gDone = ls.filter((l) => stepsOf(l).every((st) => stepDone(s, l, st))).length;
       return h("section", { class: "card" },
         h("div", { class: "row cathead" }, h("h3", {}, emo(c), catName(c)), h("span", { class: gDone === ls.length ? "ok small" : "muted small" }, `${gDone}/${ls.length}`)),
         ls.map((l) => {
-          const ck = s.checks?.[l.id];
-          return h("div", { class: "item" + (ck ? " done" : "") },
-            h("input", { type: "checkbox", checked: !!ck, disabled: !ed, "aria-label": f(l, "title"),
-              onchange: (e) => upd({ [`checks.${l.id}`]: e.target.checked ? { d: today() } : null }) }),
-            h("a", { href: `#/l/${encodeURIComponent(l.id)}` }, f(l, "title")),
-            ck ? h("small", {}, ck.d) : null);
-        }),
-        h("div", { class: "muted small sigtitle" }, t("signGroup")),
-        h("div", { class: "sigs" }, box("staff", t("staffSign")), box("trainer", t("trainerSign"))),
-        sign.date && h("div", { class: "muted small right" }, `${t("signDate")} ${sign.date}`));
+          const sts = stepsOf(l), n = sts.filter((st) => stepDone(s, l, st)).length, all = n === sts.length;
+          const d = h("details", { class: "lsn" + (all ? " done" : ""), open: openLessons.has(l.id),
+            ontoggle: () => { if (d.open) openLessons.add(l.id); else openLessons.delete(l.id); } },
+            h("summary", {}, h("span", { class: "lt" }, all ? "✓ " : "", f(l, "title")), h("small", { class: all ? "ok" : "muted" }, `${n}/${sts.length}`)),
+            sts.map((st) => {
+              const ck = stepDone(s, l, st);
+              return h("label", { class: "item" + (ck ? " done" : "") },
+                h("input", { type: "checkbox", checked: !!ck, disabled: !ed, "aria-label": st.text, onchange: async (e) => {
+                  const box = e.target;
+                  if (box.checked) {
+                    const who = await pickTeacher();
+                    if (!who) { box.checked = false; return; }
+                    upd({ [`steps.${l.id}.${st.id}`]: { t: who, d: today() } });
+                  } else if (await ask(t("confirmUncheck"))) upd({ [`steps.${l.id}.${st.id}`]: null });
+                  else box.checked = true;
+                } }),
+                h("span", {}, st.text),
+                ck ? h("small", { class: "who2" }, `${ck.t}・${(ck.d || "").slice(5).replace("-", "/")}`) : null);
+            }),
+            h("a", { class: "small more", href: `#/l/${encodeURIComponent(l.id)}` }, t("viewLesson") + " ›"));
+          return d;
+        }));
     });
     set(h("a", { href: "#/", class: "back" }, t("back")),
       h("section", { class: "card" }, h("h2", {}, s.name),
@@ -310,10 +337,10 @@ function lessonArticle(l, extra) {
       h("div", { class: "muted small" }, catName(c)),
       h("h2", {}, f(l, "title")),
       simple && h("div", { class: "simple" }, h("b", {}, t("inShort")), h("p", {}, simple)),
-      steps.length && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
-      tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
-      (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
-      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map(photoNorm).map((p) => {
+      steps.length > 0 && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
+      tips.length > 0 && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
+      (l.videos || []).length > 0 && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
+      (l.photos || []).length > 0 && h("div", { class: "photos" }, l.photos.map(photoNorm).map((p) => {
         const img = h("img", { alt: p.cap || f(l, "title"), loading: "lazy" });
         photoSrc(p).then((src) => { if (src) img.src = src; });
         img.onclick = () => { if (!img.src) return; const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("figure", {}, h("img", { src: img.src }), p.cap && h("figcaption", {}, p.cap))); document.body.append(o); modalOpen(() => o.remove()); };
@@ -357,6 +384,7 @@ function showEdit(id, newCat) {
       en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: split(v.enSteps), tips: split(v.enTips) },
     };
     data.updatedAt = Date.now();
+    data.sids = keepStepIds(l, data.zh.steps);
     try { data.photos = await savePhotos(photos); } catch (err) { return fail(err); }
     try {
       if (isEditor()) {
@@ -393,6 +421,19 @@ function videoEl(url) {
   else if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/))) src = `https://drive.google.com/file/d/${m[1]}/preview`;
   return src ? h("div", { class: "vid" }, h("iframe", { src, loading: "lazy", allow: "fullscreen; picture-in-picture", allowfullscreen: true }))
     : h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "▶ " + t("openVideo"));
+}
+
+// 改步驟時盡量保留原本的代號，已經打勾的紀錄才不會不見：文字一樣的沿用；數量沒變就照位置沿用
+function keepStepIds(l, newSteps) {
+  const old = l?.zh?.steps || [], oldIds = old.map((_, i) => l?.sids?.[i] || `s${i + 1}`);
+  const used = new Set(), taken = new Set(oldIds);
+  const fresh = () => { let k; do k = "x" + Math.random().toString(36).slice(2, 7); while (taken.has(k)); taken.add(k); return k; };
+  const pass1 = newSteps.map((txt) => { const k = old.findIndex((o, j) => o === txt && !used.has(j)); if (k >= 0) used.add(k); return k; });
+  return newSteps.map((_, i) => {
+    let k = pass1[i];
+    if (k < 0 && old.length === newSteps.length && !used.has(i)) { used.add(i); k = i; }
+    return k >= 0 ? oldIds[k] : fresh();
+  });
 }
 
 // ── 照片：每張存成 media/{id} 一份（一份上限 1MB），教材只記 { id, cap } ──
@@ -514,7 +555,17 @@ function showAdmin() {
       try { await navigator.clipboard.writeText(url); notify(t("copied")); }
       catch { notify(t("copyFallback") + "\n" + url); }
     };
-    set(h("section", { class: "card stack" }, h("h3", {}, t("newInvite")),
+    set(h("section", { class: "card stack" }, h("h3", {}, t("people")),
+        h("p", { class: "muted small" }, t("peopleHint")),
+        people.length ? h("div", { class: "chips" }, people.map((p) => h("span", { class: "chip" }, p.name,
+          h("button", { type: "button", class: "x", "aria-label": t("delInvite"), onclick: async () => { if (await ask(t("confirmDelPerson", p.name), t("delInvite"))) store.del(`people/${p.id}`).catch(fail); } }, "×")))) : null,
+        h("form", { class: "add", onsubmit: async (e) => {
+          e.preventDefault();
+          const nm = e.target.name.value.trim();
+          if (!nm || people.some((p) => p.name === nm)) return;
+          try { await store.add("people", { name: nm, order: people.length + 1, createdAt: Date.now() }); e.target.reset(); } catch (err) { fail(err); }
+        } }, h("input", { name: "name", placeholder: t("personName"), required: true, maxlength: 20 }), h("button", { class: "primary" }, t("add")))),
+      h("section", { class: "card stack" }, h("h3", {}, t("newInvite")),
       h("form", { class: "add", onsubmit: async (e) => {
         e.preventDefault();
         const fm = e.target, name = fm.name.value.trim();

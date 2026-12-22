@@ -1,6 +1,10 @@
 // 介面文字（中／英）。教材內容的中英文在資料庫裡，管理員可在網頁上編輯。
 export const T = {
   zh: {
+    people: "老師名單", peopleHint: "新人每學會一個小項，打勾時要選「是誰教的」。在這裡加入會帶新人的同事名字。", personName: "老師名字（例：小明）",
+    confirmDelPerson: (n) => `把「${n}」從老師名單移除？已經打勾的紀錄不會不見。`,
+    pickTeacher: "這一項是誰教的？", teacher: "老師", noPeople: "老師名單是空的。請管理員到「管理」頁加入老師的名字。",
+    confirmUncheck: "確定取消這一項的打勾？", viewLesson: "看教材",
     app: "員工技能確認表", lang: "English", progress: "訓練進度", learn: "教材", admin: "管理",
     adminLogin: "管理員登入", logout: "登出", loading: "載入中…", slow: "網路不太穩，已經自動重試了幾次還是讀不到。", reload: "重新整理",
     noAccess: "這個網頁需要邀請連結才能查看。請向管理員索取你的專屬連結。",
@@ -42,6 +46,10 @@ export const T = {
     signGroup: "這一組的簽名",
   },
   en: {
+    people: "Trainer list", peopleHint: "When a new hire learns a step, you tick it and pick who taught it. Add the names of coworkers who train here.", personName: "Trainer name (e.g. Ming)",
+    confirmDelPerson: (n) => `Remove "${n}" from the trainer list? Existing ticks stay.`,
+    pickTeacher: "Who taught this step?", teacher: "Trainer", noPeople: "The trainer list is empty. Ask an admin to add names on the Admin page.",
+    confirmUncheck: "Untick this step?", viewLesson: "Open lesson",
     app: "Staff Skills Checklist", lang: "中文", progress: "Progress", learn: "Training", admin: "Admin",
     adminLogin: "Admin sign-in", logout: "Sign out", loading: "Loading…", slow: "The connection is unstable. We retried a few times but still can't load.", reload: "Reload",
     noAccess: "You need an invite link to view this page. Please ask the admin for your personal link.",

@@ -173,3 +173,21 @@ button.primary, .btn.primary { font-weight: 600; }
 .lightbox figure { margin: 0; display: grid; gap: 10px; justify-items: center; max-height: 100%; }
 .lightbox figure img { max-height: calc(100vh - 120px); object-fit: contain; aspect-ratio: auto; }
 .lightbox figcaption { color: #fff; font-size: 1rem; text-align: center; max-width: 640px; white-space: pre-wrap; }
+
+/* 員工頁：每個流程可展開，裡面每個步驟一格（2026-12-23） */
+details.lsn { border-top: 1px solid var(--line); }
+details.lsn > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 48px; padding: 8px 4px; cursor: pointer; font-weight: 500; }
+details.lsn > summary::-webkit-details-marker { display: none; }
+details.lsn > summary::after { content: "›"; color: var(--muted); font-size: 1.25rem; transition: transform .15s; margin-left: 4px; }
+details.lsn[open] > summary::after { transform: rotate(90deg); }
+details.lsn > summary .lt { flex: 1; }
+details.lsn > summary small { white-space: nowrap; }
+details.lsn.done > summary .lt { color: var(--muted); }
+details.lsn[open] { background: #fffaf7; border-radius: 10px; padding-bottom: 6px; }
+details.lsn .item { margin: 0 4px 0 8px; cursor: pointer; }
+details.lsn .item span { line-height: 1.45; }
+details.lsn .who2 { color: var(--green); font-weight: 600; white-space: nowrap; }
+details.lsn .more { display: inline-block; margin: 6px 0 4px 12px; color: var(--brand); font-weight: 600; text-decoration: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); font-weight: 500; }
+.chip .x { min-height: 32px; min-width: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.125rem; }
