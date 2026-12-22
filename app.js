@@ -48,6 +48,25 @@ const pct = (s) => {
   return { done, total: ls.length, p: ls.length ? Math.round((done / ls.length) * 100) : 0 };
 };
 
+// ── 手機返回鍵：頁面靠網址 #；對話框／大圖開著時多記一筆，按返回只關掉它 ──
+let modalClose = null, pendingBack = null;
+const inApp = () => !!history.state?.inApp;
+function modalOpen(closeFn) { modalClose = closeFn; history.pushState({ inApp: true, modal: true }, ""); }
+function modalDone() {
+  if (!modalClose) return;
+  modalClose = null;
+  if (history.state?.modal) {
+    pendingBack = new Promise((r) => addEventListener("popstate", () => { pendingBack = null; r(); }, { once: true }));
+    history.back();
+  }
+}
+addEventListener("popstate", () => { if (modalClose && !history.state?.modal) { const c = modalClose; modalClose = null; c(); } });
+addEventListener("hashchange", () => { if (!history.state) history.replaceState({ inApp: true }, ""); });
+document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", modalDone));
+async function go(hash, replace) { if (pendingBack) await pendingBack; if (replace) location.replace(hash); else location.hash = hash; }
+async function goBack(fallback) { if (pendingBack) await pendingBack; if (inApp()) history.back(); else location.replace(fallback); }
+document.addEventListener("click", (e) => { const a = e.target.closest("a.back, a[data-back]"); if (a && inApp()) { e.preventDefault(); history.back(); } });
+
 // ── 對話框（不用 alert/confirm） ──
 function ask(msg, okText = t("yes"), cancel = true) {
   const d = document.getElementById("askDlg");
@@ -55,10 +74,10 @@ function ask(msg, okText = t("yes"), cancel = true) {
   const ok = d.querySelector("[data-yes]"), no = d.querySelector("[data-no]");
   ok.textContent = okText; no.textContent = t("cancel"); no.hidden = !cancel;
   return new Promise((res) => {
-    ok.onclick = () => { d.close(); res(true); };
-    no.onclick = () => { d.close(); res(false); };
+    ok.onclick = () => { modalDone(); d.close(); res(true); };
+    no.onclick = () => { modalDone(); d.close(); res(false); };
     d.oncancel = () => res(false);
-    d.showModal();
+    d.showModal(); modalOpen(() => { d.close(); res(false); });
   });
 }
 const notify = (msg) => ask(msg, t("yes"), false);
@@ -74,10 +93,10 @@ function formDlg(title, fields) {
     h("div", { class: "row end" }, h("button", { type: "button", "data-c": true }, t("cancel")), h("button", { class: "primary" }, t("save"))));
   d.replaceChildren(form);
   return new Promise((res) => {
-    form.querySelector("[data-c]").onclick = () => { d.close(); res(null); };
-    form.onsubmit = (e) => { e.preventDefault(); const o = Object.fromEntries(new FormData(form)); d.close(); res(o); };
+    form.querySelector("[data-c]").onclick = () => { modalDone(); d.close(); res(null); };
+    form.onsubmit = (e) => { e.preventDefault(); const o = Object.fromEntries(new FormData(form)); modalDone(); d.close(); res(o); };
     d.oncancel = () => res(null);
-    d.showModal();
+    d.showModal(); modalOpen(() => { d.close(); res(null); });
   });
 }
 
@@ -159,7 +178,7 @@ function showList() {
       e.preventDefault();
       const fm = e.target, name = fm.name.value.trim();
       if (!name) return;
-      try { const id = await store.add("staff", { name, startDate: fm.date.value || today(), createdAt: Date.now(), checks: {}, signs: {} }); location.hash = `#/s/${id}`; } catch (err) { fail(err); }
+      try { const id = await store.add("staff", { name, startDate: fm.date.value || today(), createdAt: Date.now(), checks: {}, signs: {} }); go(`#/s/${id}`); } catch (err) { fail(err); }
     } }, h("b", {}, t("addStaff")), h("input", { name: "name", placeholder: t("name"), required: true, maxlength: 20 }),
       h("input", { name: "date", type: "date", value: today() }), h("button", { class: "primary" }, t("add")));
     set(add, list.length ? list.map((s) => {
@@ -211,7 +230,7 @@ function showStaff(id) {
         h("div", { class: "row small" }, h("span", {}, `${t("started")} ${s.startDate || "-"}`), h("span", {}, `${t("trainer")}：`, trainer)),
         bar(p), h("div", { class: "row small" }, h("span", {}, `${done} / ${total} ${t("items")}`), h("b", {}, `${p}%`))),
       groups,
-      isAdmin() && h("button", { class: "danger", onclick: async () => { if (await ask(t("confirmDel", s.name), t("delInvite"))) store.del(`staff/${id}`).then(() => (location.hash = "#/")).catch(fail); } }, t("delStaff")));
+      isAdmin() && h("button", { class: "danger", onclick: async () => { if (await ask(t("confirmDel", s.name), t("delInvite"))) store.del(`staff/${id}`).then(() => go("#/", true)).catch(fail); } }, t("delStaff")));
   }, (e) => { stop(); set(h("p", {}, e.message)); });
 }
 
@@ -247,7 +266,7 @@ function showLesson(id) {
   const l = lessons.find((x) => x.id === id);
   if (!l) return set(h("p", { class: "muted" }, lessons.length ? t("notFound") : t("loading")), h("a", { href: "#/learn", class: "back" }, t("back")));
   const mineP = isEditor() && pending().find((d) => d.lessonId === id);
-  set(h("a", { href: "#/learn", class: "back", onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, t("back")),
+  set(h("a", { href: "#/learn", class: "back" }, t("back")),
     mineP && h("a", { class: "card note", href: `#/d/${mineP.id}` }, t("hasPending")),
     lessonArticle(l, canEdit() && h("div", { class: "row end" }, h("a", { class: "btn primary", href: `#/edit/${encodeURIComponent(l.id)}` }, t("edit")))));
 }
@@ -262,7 +281,7 @@ function lessonArticle(l, extra) {
       steps.length && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
       tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
       (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
-      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => o.remove() }, h("img", { src: p })); document.body.append(o); } }))),
+      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("img", { src: p })); document.body.append(o); modalOpen(() => o.remove()); } }))),
       extra);
 }
 
@@ -301,11 +320,11 @@ function showEdit(id, newCat) {
         await store.add("drafts", { lessonId: l?.id || null, data, uid: me.uid, by: me.name || "", status: "pending", createdAt: Date.now() });
         if (myDraft) await store.del(`drafts/${myDraft.id}`);
         await notify(t("sentReview"));
-        location.hash = "#/review";
+        go("#/review", true);
         return;
       }
       const nid = l ? (await store.set(`lessons/${l.id}`, data), l.id) : await store.add("lessons", data);
-      location.hash = `#/l/${encodeURIComponent(nid)}`;
+      if (l) goBack(`#/l/${encodeURIComponent(nid)}`); else go(`#/l/${encodeURIComponent(nid)}`, true);
     } catch (err) { fail(err); }
   } },
     h("label", { class: "field" }, h("span", {}, t("category")),
@@ -318,7 +337,7 @@ function showEdit(id, newCat) {
       h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), ta("enSteps", t("enSteps"), lines(l?.en?.steps), 8), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
     h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("p", { class: "muted small" }, t("videoHelp"))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
-    h("div", { class: "row end" }, h("a", { class: "btn", href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
+    h("div", { class: "row end" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
   form.zhTitle.required = true;
   if (isEditor()) form.prepend(h("p", { class: "note" }, t("editorHint")));
   set(form);
@@ -372,15 +391,15 @@ async function approve(d) {
     if (d.lessonId && lessons.some((x) => x.id === d.lessonId)) await store.set(`lessons/${d.lessonId}`, d.data);
     else await store.add("lessons", d.data);
     await store.del(`drafts/${d.id}`);
-    location.hash = "#/review";
+    goBack("#/review");
   } catch (err) { fail(err); }
 }
 async function reject(d) {
   const v = await formDlg(t("rejectTitle"), [{ name: "note", label: t("rejectNote") }]);
   if (!v) return;
-  store.upd(`drafts/${d.id}`, { status: "rejected", note: v.note.trim(), reviewedAt: Date.now() }).then(() => (location.hash = "#/review")).catch(fail);
+  store.upd(`drafts/${d.id}`, { status: "rejected", note: v.note.trim(), reviewedAt: Date.now() }).then(() => goBack("#/review")).catch(fail);
 }
-const withdraw = async (d) => { if (await ask(t("confirmWithdraw"), t("delInvite"))) store.del(`drafts/${d.id}`).then(() => (location.hash = "#/review")).catch(fail); };
+const withdraw = async (d) => { if (await ask(t("confirmWithdraw"), t("delInvite"))) store.del(`drafts/${d.id}`).then(() => goBack("#/review")).catch(fail); };
 const when = (ms) => ms ? new Date(ms).toLocaleString(lang === "en" ? "en-US" : "zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function draftActions(d) {
   return h("div", { class: "row end gap" },
@@ -489,14 +508,14 @@ function openSign(title, done) {
   cv.onpointermove = (e) => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); drew = true; };
   cv.onpointerup = cv.onpointercancel = () => (drawing = false);
   dlg.querySelector("[data-clear]").onclick = () => { wipe(); drew = false; };
-  dlg.querySelector("[data-cancel]").onclick = () => dlg.close();
+  dlg.querySelector("[data-cancel]").onclick = () => { modalDone(); dlg.close(); };
   dlg.querySelector("[data-ok]").onclick = () => {
     if (!drew) return;
     const out = document.createElement("canvas"); out.width = 300; out.height = 120;
     out.getContext("2d").drawImage(cv, 0, 0, 300, 120);
-    done(out.toDataURL("image/png")); dlg.close();
+    done(out.toDataURL("image/png")); modalDone(); dlg.close();
   };
-  dlg.showModal();
+  dlg.showModal(); modalOpen(() => dlg.close());
 }
 
 // Service Worker 在 index.html 註冊
