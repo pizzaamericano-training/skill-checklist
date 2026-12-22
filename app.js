@@ -1,4 +1,6 @@
 import { T } from "./i18n.js";
+import { HELP } from "./help.js";
+import { initLock, toggleLock, lockLabel } from "./lock.js";
 import { store, DEMO, today, newCode, EDITORS } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -8,7 +10,8 @@ const $lang = document.getElementById("langBtn");
 
 let lang = (() => { try { return localStorage.getItem("lang") || "zh"; } catch { return "zh"; } })();
 let me = { role: "loading" };
-let cats = [], lessons = [];
+let cats = [], lessons = [], people = [];
+const openLessons = new Set(); // 員工頁上展開中的流程（重畫時保持展開）
 let contentOn = false, viewUnsub = null;
 const keepForm = () => /^#\/(edit|new)/.test(location.hash) && $app.querySelector("form");
 
@@ -20,7 +23,7 @@ const canEdit = () => isAdmin() || isEditor(); // 編輯者的修改要送審
 const canTrain = () => ["admin", "trainer", "editor"].includes(me.role);
 const canView = () => ["admin", "trainer", "editor", "viewer"].includes(me.role);
 const roleName = (r) => t({ admin: "roleAdmin", trainer: "roleTrainer", editor: "roleEditor" }[r] || "roleViewer");
-let drafts = [], draftsOn = false;
+let drafts = [], draftsOn = false, draftsLoaded = false, cleaned = false;
 const pending = () => drafts.filter((d) => d.status === "pending");
 const f = (o, k) => { const v = o?.[lang]?.[k]; return (Array.isArray(v) ? v.length : v) ? v : o?.zh?.[k]; }; // 英文沒填就顯示中文
 const catName = (c) => (lang === "en" && c?.en) || c?.zh || "";
@@ -43,10 +46,28 @@ const sortBy = (a, k = "order") => [...a].sort((x, y) => (x[k] ?? 999) - (y[k] ?
 const visibleCats = () => sortBy(cats);
 const lessonsOf = (cid, all = isAdmin()) => sortBy(lessons.filter((l) => l.cat === cid && (all || l.active !== false)));
 const trackLessons = () => { const ids = new Set(cats.map((c) => c.id)); return lessons.filter((l) => l.active !== false && ids.has(l.cat)); };
-const pct = (s) => {
-  const ls = trackLessons(); const done = ls.filter((l) => s.checks?.[l.id]).length;
-  return { done, total: ls.length, p: ls.length ? Math.round((done / ls.length) * 100) : 0 };
+// 每個步驟就是一個要打勾的小項；步驟的代號存在 lesson.sids（舊資料沒有就用 s1、s2…）
+const stepsOf = (l) => {
+  const zh = l.zh?.steps || [];
+  if (!zh.length) return [{ id: "_", text: f(l, "title") }];
+  const loc = f(l, "steps") || zh;
+  return zh.map((x, i) => ({ id: l.sids?.[i] || `s${i + 1}`, text: loc[i] || x }));
 };
+const stepDone = (s, l, st) => s.steps?.[l.id]?.[st.id];
+const pct = (s) => {
+  let done = 0, total = 0;
+  for (const l of trackLessons()) for (const st of stepsOf(l)) { total++; if (stepDone(s, l, st)) done++; }
+  return { done, total, p: total ? Math.round((done / total) * 100) : 0 };
+};
+// 打勾時選老師（記住上一次選的人）
+async function pickTeacher() {
+  if (!people.length) { await notify(t("noPeople")); return null; }
+  let last = ""; try { last = localStorage.getItem("lastTeacher") || ""; } catch {}
+  const v = await formDlg(t("pickTeacher"), [{ name: "who", label: t("teacher"), type: "select", value: people.some((p) => p.name === last) ? last : people[0].name, options: people.map((p) => [p.name, p.name]) }]);
+  if (!v?.who) return null;
+  try { localStorage.setItem("lastTeacher", v.who); } catch {}
+  return v.who;
+}
 
 // ── 手機返回鍵：頁面靠網址 #；對話框／大圖開著時多記一筆，按返回只關掉它 ──
 let modalClose = null, pendingBack = null;
@@ -89,7 +110,7 @@ function formDlg(title, fields) {
     fields.map((fd) => h("label", { class: "field" }, h("span", {}, fd.label),
       fd.type === "select"
         ? h("select", { name: fd.name }, fd.options.map(([v, l]) => h("option", { value: v, selected: v === fd.value }, l)))
-        : h("input", { name: fd.name, value: fd.value ?? "", type: fd.type || "text", required: fd.required }))),
+        : h("input", { name: fd.name, value: fd.value ?? "", type: fd.type || "text", required: fd.required, step: fd.type === "number" ? "any" : null }))),
     h("div", { class: "row end" }, h("button", { type: "button", "data-c": true }, t("cancel")), h("button", { class: "primary" }, t("save"))));
   d.replaceChildren(form);
   return new Promise((res) => {
@@ -100,22 +121,67 @@ function formDlg(title, fields) {
   });
 }
 
+// ── 圖示（線條風格，跟著文字顏色） ──
+const ICONS = {
+  progress: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  learn: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z",
+  review: "M9 2h6v4H9zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4",
+  admin: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+};
+function icon(k) {
+  const s = document.createElement("span"); s.className = "ic"; s.setAttribute("aria-hidden", "true");
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[k]}"/></svg>`;
+  return s;
+}
+const CAT_EMOJI = { newbie: "📘", before: "🌅", during: "🍕", after: "🌙" };
+const CAT_EMOJI_NAME = { "常見問題": "❓" };
+const emo = (c) => { const e = CAT_EMOJI[c.id] || CAT_EMOJI_NAME[c.zh]; return e && h("span", { class: "emo", "aria-hidden": "true" }, e); };
+
 // ── 頁首 ──
+// 一般同事：右上角選單「我的連結」＋第一次進來提醒一次
+const myLink = () => { try { const c = localStorage.getItem("inviteCode"); return c ? location.origin + location.pathname + "?i=" + c : ""; } catch { return ""; } };
+async function showMyLink() {
+  const url = myLink(); if (!url) return;
+  const msg = t("shareMsg", me.name || "") + "\n" + url;
+  try { await navigator.clipboard.writeText(msg); await notify(t("myLinkCopied") + "\n\n" + url); }
+  catch { await notify(t("copyFallback") + "\n" + url); }
+}
+let linkTipShown = false;
+function linkTip() {
+  if (linkTipShown || isAdmin() || !canView() || !myLink()) return;
+  linkTipShown = true;
+  try { if (localStorage.getItem("linkTipDone")) return; localStorage.setItem("linkTipDone", "1"); } catch { return; }
+  setTimeout(() => notify(t("linkTip")), 600);
+}
+
 function header() {
   document.documentElement.lang = lang === "en" ? "en" : "zh-Hant";
   document.title = t("app");
   document.getElementById("title").textContent = t("app");
   $lang.textContent = t("lang");
   $auth.textContent = me.role === "admin" ? t("logout") : t("adminLogin");
-  $auth.hidden = DEMO || (me.role !== "admin" && me.role !== "none");
+  $auth.hidden = DEMO; // 一律顯示：用過員工連結的手機也能直接登入管理員
   const np = pending().length;
-  const tabs = canView() ? [["#/", t("progress")], ["#/learn", t("learn")],
-    ...(isAdmin() ? [["#/review", t("review") + (np ? ` (${np})` : "")], ["#/admin", t("admin")]] : []),
-    ...(isEditor() ? [["#/review", t("mine") + (np ? ` (${np})` : "")]] : [])] : [];
+  const tabs = canView() ? [["#/", t("progress"), "progress"], ["#/learn", t("learn"), "learn"],
+    ...(isAdmin() ? [["#/review", t("review"), "review", np], ["#/admin", t("admin"), "admin"]] : []),
+    ...(isEditor() ? [["#/review", t("mine"), "review", np]] : [])] : [];
+  const who = `${me.name || ""}・${roleName(me.role)}`;
+  const $who = document.getElementById("who");
+  $who.textContent = who; $who.hidden = !canView();
+  document.getElementById("fsLabel").textContent = lang === "en" ? "Text size" : "字體大小";
+  const $hp = document.getElementById("helpBtn");
+  $hp.textContent = t("help"); $hp.hidden = !canView(); $hp.onclick = () => go("#/help");
+  const $ml = document.getElementById("myLinkBtn");
+  $ml.textContent = t("myLink"); $ml.hidden = isAdmin() || !canView() || !myLink();
+  $ml.onclick = showMyLink;
+  const $lk = document.getElementById("lockBtn");
+  $lk.textContent = lockLabel(); $lk.hidden = DEMO && !/[?&]lock/.test(location.search);
+  $lk.onclick = async () => { document.getElementById("menu").hidden = true; await toggleLock(notify); header(); };
   const hs = location.hash;
   const cur = /^#\/(learn|l\/|edit|new)/.test(hs) ? "#/learn" : /^#\/(review|d\/)/.test(hs) ? "#/review" : hs.startsWith("#/admin") ? "#/admin" : "#/";
-  $nav.replaceChildren(...tabs.map(([href, l]) => h("a", { href, class: href === cur ? "on" : "" }, l)),
-    ...(canView() ? [h("span", { class: "who" }, `${me.name || ""}・${roleName(me.role)}`)] : []));
+  $nav.replaceChildren(...tabs.map(([href, l, ic, n]) => h("a", { href, class: href === cur ? "on" : "", "aria-current": href === cur ? "page" : false },
+      icon(ic), h("span", { class: "lbl" }, l), n ? h("b", { class: "badge" }, String(n)) : null)),
+    ...(canView() ? [h("span", { class: "who" }, who)] : []));
   $nav.hidden = !canView();
 }
 $lang.onclick = () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("lang", lang); } catch {} route(); };
@@ -124,30 +190,48 @@ $auth.onclick = () => {
   else store.loginAdmin().catch((e) => { if (e?.code !== "auth/popup-closed-by-user" && e?.code !== "auth/cancelled-popup-request") notify(t("loginFail") + (e?.message || e)); });
 };
 
+// 請瀏覽器不要自動清掉這個網站的資料（登入狀態、邀請碼、離線資料）
+try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+initLock();
+
 // 等整個檔案載入完才開始（示範模式會立刻回呼）
 queueMicrotask(() => store.onRole((r) => {
+  // 員工的手機按了「管理員登入」但選到不是管理員的帳號：提示後自動登出，回到原本的員工身分
+  if (r.reason === "notAdmin" && myLink()) { notify(t("notAdmin")); store.logout(); return; }
   me = r;
   if (canView() && !contentOn) {
     contentOn = true;
     store.watchCol("cats", (c) => { cats = c; if (!keepForm()) route(); });
     store.watchCol("lessons", (l) => { lessons = l; if (!keepForm()) route(); });
+    store.watchCol("people", (p) => { people = sortBy(p); if (!keepForm()) route(); }, () => {});
   }
   if (canEdit() && !draftsOn) {
     draftsOn = true;
-    const cb = (d) => { drafts = d.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); if (!keepForm()) route(); };
+    const cb = (d) => { drafts = d.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); draftsLoaded = true; if (!keepForm()) route(); };
     if (isAdmin()) store.watchCol("drafts", cb, () => {}); else store.watchWhere("drafts", "uid", me.uid, cb, () => {});
   }
   route();
+  linkTip();
+  if (isAdmin() && !cleaned) { cleaned = true; setTimeout(cleanPhotos, 8000); }
 }));
 window.addEventListener("hashchange", route);
 
 function route() {
+  clearTimeout(loadTimer); loadTimer = null;
   header();
   if (viewUnsub) { viewUnsub(); viewUnsub = null; }
   if (me.role === "loading") return set(h("p", { class: "muted" }, t("loading")));
   if (!canView()) {
     const msg = me.reason === "badLink" ? t("badLink") : me.reason === "notAdmin" ? t("notAdmin") + " " + t("noAccess") : t("noAccess");
-    return set(h("div", { class: "card center" }, h("p", {}, msg)));
+    return set(h("div", { class: "card center stack" }, h("p", {}, msg),
+      h("form", { class: "add", onsubmit: (e) => {
+        e.preventDefault();
+        const v = e.target.code.value.trim(), m = v.match(/[?&]i=([\w-]+)/), code = m ? m[1] : (/^[\w-]{8,}$/.test(v) ? v : "");
+        if (!code) return notify(t("pasteBad"));
+        try { localStorage.setItem("inviteCode", code); } catch {}
+        location.reload();
+      } }, h("input", { name: "code", placeholder: t("pastePh"), required: true }), h("button", { class: "primary" }, t("pasteGo"))),
+      h("p", { class: "muted small" }, t("pasteHint"))));
   }
   const hs = location.hash;
   let m;
@@ -159,13 +243,36 @@ function route() {
   if (canEdit() && hs === "#/review") return showReview();
   if (canEdit() && (m = hs.match(/^#\/d\/(.+)$/))) return showDraft(decodeURIComponent(m[1]));
   if (isAdmin() && hs === "#/admin") return showAdmin();
+  if (hs === "#/help") return showHelp();
   return showList();
 }
 
+// 載入太久：自動重試 2 次（每次 8 秒），還不行才顯示「重新整理」按鈕
+let loadTimer = null, loadRetry = 0;
 function loading() {
   set(h("p", { class: "muted" }, t("loading")));
-  const tm = setTimeout(() => set(h("p", { class: "muted" }, t("slow"))), 10000);
-  return () => clearTimeout(tm);
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(loadSlow, 8000);
+  return () => { clearTimeout(loadTimer); loadTimer = null; loadRetry = 0; };
+}
+addEventListener("store-error", () => { if (loadTimer) loadSlow(); });
+function loadSlow() {
+  clearTimeout(loadTimer); loadTimer = null;
+  if (loadRetry < 2) { loadRetry++; route(); return; }
+  loadRetry = 0;
+  set(h("div", { class: "card center stack" }, h("p", { class: "muted" }, t("slow")),
+    h("div", {}, h("button", { class: "primary", onclick: () => location.reload() }, t("reload")))));
+}
+
+// ── 使用說明：依權限只顯示看得到的段落 ──
+const LEVEL = { viewer: 0, trainer: 1, editor: 2, admin: 3 };
+function showHelp() {
+  const lv = LEVEL[me.role] ?? 0;
+  const tag = (n) => n > 0 && lv === 3 ? h("small", { class: "tag" }, t(["", "helpLv1", "helpLv2", "helpLv3"][n])) : null;
+  set(h("section", { class: "card" }, h("h2", {}, t("helpTitle")), h("p", { class: "muted small" }, t("helpFor", roleName(me.role)))),
+    (HELP[lang] || HELP.zh).filter((s) => s.lv <= lv).map((s) => h("section", { class: "card help" },
+      h("div", { class: "row" }, h("h3", {}, s.title), tag(s.lv)),
+      h("ul", {}, s.items.map((x) => h("li", {}, x))))));
 }
 
 // ── 員工進度列表 ──
@@ -205,25 +312,32 @@ function showStaff(id) {
     const groups = visibleCats().map((c) => {
       const ls = lessonsOf(c.id, false);
       if (!ls.length) return null;
-      const gDone = ls.filter((l) => s.checks?.[l.id]).length;
-      const sign = s.signs?.[c.id] || {};
-      const box = (who, title) => h("div", { class: "sig" }, h("div", { class: "muted small" }, title),
-        sign[who] ? h("img", { src: sign[who], alt: title }) : h("div", { class: "sig-empty" }, t("notSigned")),
-        ed && h("button", { type: "button", onclick: () => openSign(title, (url) => upd({ [`signs.${c.id}.${who}`]: url, [`signs.${c.id}.date`]: today() })) }, sign[who] ? t("resign") : t("sign")),
-        ed && sign[who] && h("button", { type: "button", class: "link", onclick: async () => { if (await ask(t("confirmClear", title))) upd({ [`signs.${c.id}.${who}`]: null }); } }, t("clear")));
+      const gDone = ls.filter((l) => stepsOf(l).every((st) => stepDone(s, l, st))).length;
       return h("section", { class: "card" },
-        h("div", { class: "row" }, h("h3", {}, catName(c)), h("span", { class: gDone === ls.length ? "ok small" : "muted small" }, `${gDone}/${ls.length}`)),
+        h("div", { class: "row cathead" }, h("h3", {}, emo(c), catName(c)), h("span", { class: gDone === ls.length ? "ok small" : "muted small" }, `${gDone}/${ls.length}`)),
         ls.map((l) => {
-          const ck = s.checks?.[l.id];
-          return h("div", { class: "item" + (ck ? " done" : "") },
-            h("input", { type: "checkbox", checked: !!ck, disabled: !ed, "aria-label": f(l, "title"),
-              onchange: (e) => upd({ [`checks.${l.id}`]: e.target.checked ? { d: today() } : null }) }),
-            h("a", { href: `#/l/${encodeURIComponent(l.id)}` }, f(l, "title")),
-            ck ? h("small", {}, ck.d) : null);
-        }),
-        h("div", { class: "muted small sigtitle" }, t("signGroup")),
-        h("div", { class: "sigs" }, box("staff", t("staffSign")), box("trainer", t("trainerSign"))),
-        sign.date && h("div", { class: "muted small right" }, `${t("signDate")} ${sign.date}`));
+          const sts = stepsOf(l), n = sts.filter((st) => stepDone(s, l, st)).length, all = n === sts.length;
+          const d = h("details", { class: "lsn" + (all ? " done" : ""), open: openLessons.has(l.id),
+            ontoggle: () => { if (d.open) openLessons.add(l.id); else openLessons.delete(l.id); } },
+            h("summary", {}, h("span", { class: "lt" }, all ? "✓ " : "", f(l, "title")), h("small", { class: all ? "ok" : "muted" }, `${n}/${sts.length}`)),
+            sts.map((st) => {
+              const ck = stepDone(s, l, st);
+              return h("label", { class: "item" + (ck ? " done" : "") },
+                h("input", { type: "checkbox", checked: !!ck, disabled: !ed, "aria-label": st.text, onchange: async (e) => {
+                  const box = e.target;
+                  if (box.checked) {
+                    const who = await pickTeacher();
+                    if (!who) { box.checked = false; return; }
+                    upd({ [`steps.${l.id}.${st.id}`]: { t: who, d: today() } });
+                  } else if (await ask(t("confirmUncheck"))) upd({ [`steps.${l.id}.${st.id}`]: null });
+                  else box.checked = true;
+                } }),
+                h("span", {}, st.text),
+                ck ? h("small", { class: "who2" }, `${ck.t}・${(ck.d || "").slice(5).replace("-", "/")}`) : null);
+            }),
+            h("a", { class: "small more", href: `#/l/${encodeURIComponent(l.id)}` }, t("viewLesson") + " ›"));
+          return d;
+        }));
     });
     set(h("a", { href: "#/", class: "back" }, t("back")),
       h("section", { class: "card" }, h("h2", {}, s.name),
@@ -244,7 +358,7 @@ function showLearn() {
   set(adm && h("div", { class: "row end gap" }, h("button", { onclick: () => editCat(null) }, "+ " + t("newCat"))),
     isEditor() && h("p", { class: "muted small" }, t("editorHint")),
     visibleCats().map((c) => h("section", { class: "card" },
-      h("div", { class: "row" }, h("h3", {}, catName(c)),
+      h("div", { class: "row cathead" }, h("h3", {}, emo(c), catName(c), h("small", { class: "cnt" }, String(lessonsOf(c.id).length))),
         canEdit() && h("span", {}, adm && h("button", { class: "link", onclick: () => editCat(c) }, t("edit")), h("a", { class: "btn", href: `#/new/${encodeURIComponent(c.id)}` }, "+ " + t("newLesson")))),
       lessonsOf(c.id).map((l) => h("a", { class: "lesson" + (l.active === false ? " off" : ""), href: `#/l/${encodeURIComponent(l.id)}` },
         h("span", {}, f(l, "title")), l.active === false ? h("small", {}, t("hidden")) : h("small", {}, "›"))))));
@@ -278,10 +392,15 @@ function lessonArticle(l, extra) {
       h("div", { class: "muted small" }, catName(c)),
       h("h2", {}, f(l, "title")),
       simple && h("div", { class: "simple" }, h("b", {}, t("inShort")), h("p", {}, simple)),
-      steps.length && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
-      tips.length && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
-      (l.videos || []).length && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
-      (l.photos || []).length && h("div", { class: "photos" }, l.photos.map((p) => h("img", { src: p, alt: f(l, "title"), loading: "lazy", onclick: () => { const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("img", { src: p })); document.body.append(o); modalOpen(() => o.remove()); } }))),
+      steps.length > 0 && h("div", {}, h("h3", {}, t("steps")), h("ol", {}, steps.map((s) => h("li", {}, s)))),
+      tips.length > 0 && h("div", {}, h("h3", {}, t("tips")), h("ul", {}, tips.map((s) => h("li", {}, s)))),
+      (l.videos || []).length > 0 && h("div", { class: "videos" }, h("h3", {}, t("videos")), l.videos.map(videoEl)),
+      (l.photos || []).length > 0 && h("div", { class: "photos" }, l.photos.map(photoNorm).map((p) => {
+        const img = h("img", { alt: p.cap || f(l, "title"), loading: "lazy" });
+        photoSrc(p).then((src) => { if (src) img.src = src; });
+        img.onclick = () => { if (!img.src) return; const o = h("div", { class: "lightbox", onclick: () => { modalDone(); o.remove(); } }, h("figure", {}, h("img", { src: img.src }), p.cap && h("figcaption", {}, p.cap))); document.body.append(o); modalOpen(() => o.remove()); };
+        return h("figure", { class: "pfig" }, img, p.cap && h("figcaption", {}, p.cap));
+      })),
       extra);
 }
 
@@ -292,16 +411,21 @@ function showEdit(id, newCat) {
   // 編輯者若已有送審中的版本，就接著改那一版
   const myDraft = isEditor() && id ? pending().find((d) => d.lessonId === id) : null;
   const l = myDraft ? { ...l0, ...myDraft.data, id } : l0;
-  let photos = [...(l?.photos || [])];
+  let photos = (l?.photos || []).map(photoNorm);
   const lines = (a) => (a || []).join("\n");
   const ta = (name, label, value, rows = 5) => h("label", { class: "field" }, h("span", {}, label), h("textarea", { name, rows }, value || ""));
   const inp = (name, label, value) => h("label", { class: "field" }, h("span", {}, label), h("input", { name, value: value || "" }));
   const $ph = h("div", { class: "photos edit" });
-  const drawPhotos = () => $ph.replaceChildren(...photos.map((p, i) => h("div", { class: "ph" }, h("img", { src: p }),
-    h("button", { type: "button", class: "x", "aria-label": "remove", onclick: () => { photos.splice(i, 1); drawPhotos(); } }, "×"))));
+  const drawPhotos = () => $ph.replaceChildren(...photos.map((p, i) => {
+    const img = h("img", { alt: "" });
+    photoSrc(p).then((src) => { if (src) img.src = src; });
+    return h("div", { class: "ph" }, h("div", { class: "phimg" }, img,
+        h("button", { type: "button", class: "x", "aria-label": "remove", onclick: () => { photos.splice(i, 1); drawPhotos(); } }, "×")),
+      h("textarea", { rows: 2, class: "cap", placeholder: t("capPh"), oninput: (e) => { p.cap = e.target.value; } }, p.cap || ""));
+  }));
   drawPhotos();
   const file = h("input", { type: "file", accept: "image/*", multiple: true, onchange: async (e) => {
-    for (const fl of e.target.files) { if (photos.length >= 6) { notify(t("photoMax")); break; } photos.push(await shrink(fl)); }
+    for (const fl of e.target.files) { if (photos.length >= PHOTO_MAX) { notify(t("photoMax")); break; } photos.push({ src: await shrink(fl), cap: "" }); }
     e.target.value = ""; drawPhotos();
   } });
   const form = h("form", { class: "card stack", onsubmit: async (e) => {
@@ -311,10 +435,13 @@ function showEdit(id, newCat) {
     const data = {
       cat: v.cat, order: Number(v.order) || 99, active: form.active.checked, photos,
       videos: split(v.videos).filter((u) => /^https?:\/\//.test(u)),
-      zh: { title: v.zhTitle.trim(), simple: v.zhSimple.trim(), steps: split(v.zhSteps), tips: split(v.zhTips) },
-      en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: split(v.enSteps), tips: split(v.enTips) },
+      zh: { title: v.zhTitle.trim(), simple: v.zhSimple.trim(), steps: stepsOfForm(form, "zh"), tips: split(v.zhTips) },
+      en: { title: v.enTitle.trim(), simple: v.enSimple.trim(), steps: stepsOfForm(form, "en"), tips: split(v.enTips) },
     };
     data.updatedAt = Date.now();
+    data.sids = keepStepIds(l, data.zh.steps);
+    try { data.photos = await savePhotos(photos); } catch (err) { return fail(err); }
+    trashPhotos(photoIds(l?.photos), photoIds(data.photos));
     try {
       if (isEditor()) {
         await store.add("drafts", { lessonId: l?.id || null, data, uid: me.uid, by: me.name || "", status: "pending", createdAt: Date.now() });
@@ -330,15 +457,28 @@ function showEdit(id, newCat) {
     h("label", { class: "field" }, h("span", {}, t("category")),
       h("select", { name: "cat" }, visibleCats().map((c) => h("option", { value: c.id, selected: c.id === (l?.cat || newCat) }, catName(c))))),
     h("div", { class: "grid2" },
-      h("label", { class: "field" }, h("span", {}, t("order")), h("input", { name: "order", type: "number", value: l?.order ?? lessonsOf(newCat, true).length + 1 })),
+      h("label", { class: "field" }, h("span", {}, t("order")), h("input", { name: "order", type: "number", step: "any", value: l?.order ?? lessonsOf(newCat, true).length + 1 })),
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "active", checked: l ? l.active !== false : true }), t("active"))),
-    h("div", { class: "grid2" },
-      h("div", { class: "stack" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), ta("zhSteps", t("zhSteps"), lines(l?.zh?.steps), 8), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
-      h("div", { class: "stack" }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), ta("enSteps", t("enSteps"), lines(l?.en?.steps), 8), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
-    h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("p", { class: "muted small" }, t("videoHelp"))),
+    langTabs(),
+    h("div", { class: "langpanes" },
+      h("div", { class: "stack", "data-lang": "zh" }, inp("zhTitle", t("zhTitle"), l?.zh?.title), ta("zhSimple", t("zhSimple"), l?.zh?.simple, 3), stepList("zh", t("zhSteps"), l?.zh?.steps), ta("zhTips", t("zhTips"), lines(l?.zh?.tips), 4)),
+      h("div", { class: "stack", "data-lang": "en", hidden: true }, inp("enTitle", t("enTitle"), l?.en?.title), ta("enSimple", t("enSimple"), l?.en?.simple, 3), stepList("en", t("enSteps"), l?.en?.steps), ta("enTips", t("enTips"), lines(l?.en?.tips), 4))),
+    h("div", {}, h("h3", {}, t("videos")), ta("videos", t("videoLinks"), lines(l?.videos), 3), h("div", { class: "row" }, h("a", { class: "btn", href: "https://www.youtube.com/upload", target: "_blank", rel: "noopener" }, "▶ " + t("ytUpload")), h("p", { class: "muted small", style: "flex:1 1 220px;margin:0" }, t("videoHelp")))),
     h("div", {}, h("h3", {}, t("photos")), $ph, h("label", { class: "btn" }, "+ " + t("addPhoto"), file), h("p", { class: "muted small" }, t("photoMax"))),
-    h("div", { class: "row end" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
+    h("div", { class: "row end savebar" }, h("a", { class: "btn", "data-back": true, href: l ? `#/l/${encodeURIComponent(l.id)}` : "#/learn" }, t("cancel")), h("button", { class: "primary" }, isEditor() ? t("submitReview") : t("save"))));
+  // 中文／English 切換：一次只顯示一種語言，欄位比較寬
+  function langTabs() {
+    const btn = (k, label) => h("button", { type: "button", class: "segbtn" + (k === "zh" ? " on" : ""), "data-k": k, onclick: () => showLang(k) }, label);
+    return h("div", { class: "seg", role: "tablist" }, btn("zh", "中文"), btn("en", "English"));
+  }
+  function showLang(k) {
+    form.querySelectorAll(".segbtn").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+    form.querySelectorAll("[data-lang]").forEach((d) => (d.hidden = d.dataset.lang !== k));
+    form.querySelectorAll(`[data-lang="${k}"] textarea`).forEach(growTa);
+  }
   form.zhTitle.required = true;
+  // 中文標題沒填時，切回中文再讓瀏覽器提示
+  form.querySelector("button.primary").addEventListener("click", () => { if (!form.zhTitle.value.trim()) showLang("zh"); });
   if (isEditor()) form.prepend(h("p", { class: "note" }, t("editorHint")));
   set(form);
 }
@@ -346,23 +486,141 @@ function showEdit(id, newCat) {
 // 影片：YouTube／Google 雲端硬碟連結直接嵌入播放，其他連結顯示成按鈕
 function videoEl(url) {
   let m, src = null;
-  if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/))) src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0`;
+  if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/))) src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&playsinline=1`;
   else if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/))) src = `https://drive.google.com/file/d/${m[1]}/preview`;
   return src ? h("div", { class: "vid" }, h("iframe", { src, loading: "lazy", allow: "fullscreen; picture-in-picture", allowfullscreen: true }))
     : h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "▶ " + t("openVideo"));
 }
 
-// 照片縮小成最長邊 900px 的 JPEG，避免資料太大
+// ── 步驟編輯器：一格一個步驟，「＋ 新增步驟」會出現下一格；Enter 也會新增下一格；可上下移動、刪除 ──
+const growTa = (x) => { x.style.height = "auto"; x.style.height = x.scrollHeight + 2 + "px"; };
+const stepsOfForm = (form, key) => [...form.querySelectorAll(`textarea[data-step="${key}"]`)].map((x) => x.value.trim()).filter(Boolean);
+function stepList(key, label, vals) {
+  const list = h("div", { class: "steplist", tabindex: "-1" });
+  const count = h("small", { class: "muted" });
+  // 自己畫的右側滑條（手機也一直看得到，可以用手指拖）
+  const thumb = h("div", { class: "sthumb" }), track = h("div", { class: "strk", "aria-hidden": "true" }, thumb);
+  const bar = () => {
+    const { scrollTop: st, scrollHeight: sh, clientHeight: ch } = list;
+    track.hidden = sh <= ch + 1; if (track.hidden) return;
+    const th = Math.max(36, (ch * ch) / sh), max = track.clientHeight - th;
+    thumb.style.height = th + "px"; thumb.style.top = (st / (sh - ch)) * max + "px";
+  };
+  list.addEventListener("scroll", bar, { passive: true });
+  if ("ResizeObserver" in window) new ResizeObserver(bar).observe(list);
+  let drag = null;
+  thumb.onpointerdown = (e) => { e.preventDefault(); thumb.setPointerCapture(e.pointerId); drag = { y: e.clientY, st: list.scrollTop }; };
+  thumb.onpointermove = (e) => {
+    if (!drag) return;
+    const max = track.clientHeight - thumb.offsetHeight, range = list.scrollHeight - list.clientHeight;
+    list.scrollTop = drag.st + (e.clientY - drag.y) * (max > 0 ? range / max : 0);
+  };
+  thumb.onpointerup = thumb.onpointercancel = () => (drag = null);
+  track.onpointerdown = (e) => { if (e.target !== track) return; const r = track.getBoundingClientRect(); list.scrollTop = ((e.clientY - r.top) / r.height) * (list.scrollHeight - list.clientHeight); };
+  const renum = () => { [...list.children].forEach((r, i) => { r.querySelector(".sn").textContent = String(i + 1); }); count.textContent = t("stepCount", list.children.length); requestAnimationFrame(bar); };
+  // 只在框框裡捲動，不帶動整頁
+  const focusRow = (r) => {
+    const x = r.querySelector("textarea"); x.focus({ preventScroll: true });
+    const top = r.offsetTop - list.offsetTop, bottom = top + r.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top - 4;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 4;
+  };
+  const row = (v = "") => {
+    const x = h("textarea", { rows: 1, "data-step": key, "aria-label": label, oninput: (e) => { growTa(e.target); bar(); },
+      onkeydown: (e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault(); const n = row(); r.after(n); renum(); focusRow(n);
+      },
+      onpaste: (e) => {
+        const txt = e.clipboardData?.getData("text") || "";
+        const parts = txt.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (parts.length < 2) return;
+        e.preventDefault();
+        x.value = (x.value + parts[0]).trim(); growTa(x);
+        let last = r; for (const p of parts.slice(1)) { const n = row(p); last.after(n); last = n; }
+        renum();
+      } }, v);
+    const r = h("div", { class: "steprow" }, h("span", { class: "sn", "aria-hidden": "true" }), x,
+      h("div", { class: "sbtn" },
+        h("button", { type: "button", "aria-label": t("moveUp"), onclick: () => { if (r.previousElementSibling) { r.previousElementSibling.before(r); renum(); } } }, "↑"),
+        h("button", { type: "button", "aria-label": t("moveDown"), onclick: () => { if (r.nextElementSibling) { r.nextElementSibling.after(r); renum(); } } }, "↓"),
+        h("button", { type: "button", class: "sx", "aria-label": t("delInvite"), onclick: () => { r.remove(); if (!list.children.length) list.append(row()); renum(); } }, "✕")));
+    requestAnimationFrame(() => growTa(x));
+    return r;
+  };
+  ((vals || []).length ? vals : [""]).forEach((v) => list.append(row(v)));
+  renum();
+  return h("div", { class: "field" }, h("div", { class: "row" }, h("span", {}, label), count), h("div", { class: "stepbox" }, list, track),
+    h("button", { type: "button", class: "addstep", onclick: () => { const n = row(); list.append(n); renum(); focusRow(n); } }, "＋ " + t("addStep")));
+}
+
+// 改步驟時盡量保留原本的代號，已經打勾的紀錄才不會不見：文字一樣的沿用；數量沒變就照位置沿用
+function keepStepIds(l, newSteps) {
+  const old = l?.zh?.steps || [], oldIds = old.map((_, i) => l?.sids?.[i] || `s${i + 1}`);
+  const used = new Set(), taken = new Set(oldIds);
+  const fresh = () => { let k; do k = "x" + Math.random().toString(36).slice(2, 7); while (taken.has(k)); taken.add(k); return k; };
+  const pass1 = newSteps.map((txt) => { const k = old.findIndex((o, j) => o === txt && !used.has(j)); if (k >= 0) used.add(k); return k; });
+  return newSteps.map((_, i) => {
+    let k = pass1[i];
+    if (k < 0 && old.length === newSteps.length && !used.has(i)) { used.add(i); k = i; }
+    return k >= 0 ? oldIds[k] : fresh();
+  });
+}
+
+// ── 照片：每張存成 media/{id} 一份（一份上限 1MB），教材只記 { id, cap } ──
+const PHOTO_MAX = 12;
+const mediaCache = new Map();
+// 舊資料是一串圖片字串；新資料是 { id, cap }；剛選的照片是 { src, cap }
+const photoNorm = (p) => typeof p === "string" ? { src: p, cap: "" } : { ...p };
+function photoSrc(p) {
+  if (p.src) return Promise.resolve(p.src);
+  if (!p.id) return Promise.resolve(null);
+  if (!mediaCache.has(p.id)) mediaCache.set(p.id, store.get(`media/${p.id}`).then((d) => d?.data || null).catch(() => { mediaCache.delete(p.id); return null; }));
+  return mediaCache.get(p.id);
+}
+async function savePhotos(list) {
+  const out = [];
+  for (const p of list) {
+    let id = p.id;
+    if (!id && p.src) { id = await store.add("media", { data: p.src, createdAt: Date.now(), by: me.name || "" }); mediaCache.set(id, Promise.resolve(p.src)); }
+    if (id) out.push({ id, cap: (p.cap || "").trim() });
+  }
+  return out;
+}
+
+// ── 不用的照片：先記在 trash/{照片代號}，14 天後管理員打開網站時自動刪掉 ──
+// （14 天內還能從舊版本救回；刪之前會再確認沒有任何教材或送審在用）
+const photoIds = (list) => (list || []).map((p) => (typeof p === "string" ? null : p.id)).filter(Boolean);
+function trashPhotos(before, after) {
+  const keep = new Set(after);
+  for (const id of before) if (!keep.has(id)) store.set(`trash/${id}`, { at: Date.now() }).catch(() => {});
+}
+async function cleanPhotos() {
+  try {
+    if (!isAdmin() || !lessons.length || !draftsLoaded) return;
+    const used = new Set([...lessons.flatMap((l) => photoIds(l.photos)), ...drafts.flatMap((d) => photoIds(d.data?.photos))]);
+    const cutoff = Date.now() - 14 * 24 * 3600 * 1000;
+    for (const tr of await store.list("trash")) {
+      if ((tr.at || 0) > cutoff) continue;
+      if (!used.has(tr.id)) { await store.del(`media/${tr.id}`); mediaCache.delete(tr.id); }
+      await store.del(`trash/${tr.id}`);
+    }
+  } catch (e) { console.warn("cleanPhotos", e); }
+}
+
+// 照片縮小成最長邊 1280px 的 JPEG（每張約 150–300KB）
 function shrink(fileObj) {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
-      res(c.toDataURL("image/jpeg", 0.7));
+      let q = 0.8, out = c.toDataURL("image/jpeg", q);
+      while (out.length > 700000 && q > 0.4) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+      res(out);
     };
     img.onerror = rej;
     img.src = URL.createObjectURL(fileObj);
@@ -388,7 +646,8 @@ function changesOf(d) {
 const draftTitle = (d) => f(d.data, "title") || f(lessons.find((x) => x.id === d.lessonId), "title") || "";
 async function approve(d) {
   try {
-    if (d.lessonId && lessons.some((x) => x.id === d.lessonId)) await store.set(`lessons/${d.lessonId}`, d.data);
+    const old = lessons.find((x) => x.id === d.lessonId);
+    if (old) { await store.set(`lessons/${d.lessonId}`, d.data); trashPhotos(photoIds(old.photos), photoIds(d.data.photos)); }
     else await store.add("lessons", d.data);
     await store.del(`drafts/${d.id}`);
     goBack("#/review");
@@ -399,7 +658,7 @@ async function reject(d) {
   if (!v) return;
   store.upd(`drafts/${d.id}`, { status: "rejected", note: v.note.trim(), reviewedAt: Date.now() }).then(() => goBack("#/review")).catch(fail);
 }
-const withdraw = async (d) => { if (await ask(t("confirmWithdraw"), t("delInvite"))) store.del(`drafts/${d.id}`).then(() => goBack("#/review")).catch(fail); };
+const withdraw = async (d) => { if (await ask(t("confirmWithdraw"), t("delInvite"))) store.del(`drafts/${d.id}`).then(() => { trashPhotos(photoIds(d.data?.photos), []); goBack("#/review"); }).catch(fail); };
 const when = (ms) => ms ? new Date(ms).toLocaleString(lang === "en" ? "en-US" : "zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 function draftActions(d) {
   return h("div", { class: "row end gap" },
@@ -443,18 +702,30 @@ function showAdmin() {
     const linkOf = (code) => location.origin + location.pathname + "?i=" + code;
     const roleSel = (inv) => h("select", { onchange: (e) => store.upd(`invites/${inv.id}`, { role: e.target.value }).catch(fail) },
       ROLES.map((v) => h("option", { value: v, selected: inv.role === v }, roleName(v))));
-    const copy = async (code) => {
+    // 複製時連同提醒一起複製，貼到 LINE 對方一看就知道要留著
+    const copy = async (code, name = "") => {
       const url = linkOf(code);
-      try { await navigator.clipboard.writeText(url); notify(t("copied")); }
-      catch { notify(t("copyFallback") + "\n" + url); }
+      const msg = t("shareMsg", name) + "\n" + url;
+      try { await navigator.clipboard.writeText(msg); notify(t("copied")); }
+      catch { notify(t("copyFallback") + "\n" + msg); }
     };
-    set(h("section", { class: "card stack" }, h("h3", {}, t("newInvite")),
+    set(h("section", { class: "card stack" }, h("h3", {}, t("people")),
+        h("p", { class: "muted small" }, t("peopleHint")),
+        people.length ? h("div", { class: "chips" }, people.map((p) => h("span", { class: "chip" }, p.name,
+          h("button", { type: "button", class: "x", "aria-label": t("delInvite"), onclick: async () => { if (await ask(t("confirmDelPerson", p.name), t("delInvite"))) store.del(`people/${p.id}`).catch(fail); } }, "×")))) : null,
+        h("form", { class: "add", onsubmit: async (e) => {
+          e.preventDefault();
+          const nm = e.target.name.value.trim();
+          if (!nm || people.some((p) => p.name === nm)) return;
+          try { await store.add("people", { name: nm, order: people.length + 1, createdAt: Date.now() }); e.target.reset(); } catch (err) { fail(err); }
+        } }, h("input", { name: "name", placeholder: t("personName"), required: true, maxlength: 20 }), h("button", { class: "primary" }, t("add")))),
+      h("section", { class: "card stack" }, h("h3", {}, t("newInvite")),
       h("form", { class: "add", onsubmit: async (e) => {
         e.preventDefault();
         const fm = e.target, name = fm.name.value.trim();
         if (!name) return;
         const code = newCode();
-        try { await store.set(`invites/${code}`, { name, role: fm.role.value, active: true, createdAt: Date.now() }); fm.reset(); copy(code); } catch (err) { fail(err); }
+        try { await store.set(`invites/${code}`, { name, role: fm.role.value, active: true, createdAt: Date.now() }); fm.reset(); copy(code, name); } catch (err) { fail(err); }
       } }, h("input", { name: "name", placeholder: t("invName"), required: true, maxlength: 20 }),
         h("select", { name: "role" }, ROLES.map((v) => h("option", { value: v }, roleName(v)))),
         h("button", { class: "primary" }, t("add"))),
@@ -463,7 +734,7 @@ function showAdmin() {
         list.length ? list.map((inv) => h("div", { class: "inv" + (inv.active ? "" : " off") },
           h("b", {}, inv.name), roleSel(inv),
           h("div", { class: "row gap" },
-            h("button", { type: "button", onclick: () => copy(inv.id), disabled: !inv.active }, t("copy")),
+            h("button", { type: "button", onclick: () => copy(inv.id, inv.name), disabled: !inv.active }, t("copy")),
             h("button", { type: "button", onclick: () => store.upd(`invites/${inv.id}`, { active: !inv.active }).catch(fail) }, inv.active ? t("disable") : t("enable")),
             h("button", { type: "button", class: "link", onclick: async () => { if (await ask(t("confirmDelInvite", inv.name), t("delInvite"))) store.del(`invites/${inv.id}`).catch(fail); } }, t("delInvite"))),
           !inv.active && h("small", { class: "muted" }, t("inactive")))) : h("p", { class: "muted" }, t("noInvites"))),

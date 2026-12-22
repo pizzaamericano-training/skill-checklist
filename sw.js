@@ -1,9 +1,9 @@
 // 離線快取：網頁本身＋Firebase 程式庫都存一份，沒網路也能打開。
 // 改了網站檔案就把 VERSION 加 1，手機會自動換成新版。
-const VERSION = 11;
+const VERSION = 22;
 const CACHE = `skill-v${VERSION}`;
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
-const SHELL = ["./", "index.html", "style.css", "app.js", "store.js", "i18n.js", "firebase-config.js", "manifest.webmanifest", "icon.svg"];
+const SHELL = ["./", "index.html", "style.css", "app.js", "store.js", "i18n.js", "help.js", "lock.js", "firebase-config.js", "manifest.webmanifest", "icon.svg"];
 const LIBS = ["firebase-app.js", "firebase-firestore.js", "firebase-auth.js"].map((f) => FB + f);
 
 self.addEventListener("install", (e) => {

@@ -15,11 +15,16 @@
 <body>
 <header>
   <a href="#/" class="title" id="title">員工技能確認表</a>
-  <div class="hbtns">
-    <button id="fsDown" class="fs" type="button" aria-label="字體變小 Smaller text" title="字體變小 / Smaller text">A－</button>
-    <button id="fsUp" class="fs" type="button" aria-label="字體變大 Larger text" title="字體變大 / Larger text">A＋</button>
-    <button id="langBtn" type="button">EN</button>
-    <button id="authBtn" type="button" hidden>管理員登入</button>
+  <button id="menuBtn" class="menuBtn" type="button" aria-label="選單 Menu" aria-haspopup="true" aria-expanded="false">⋯</button>
+  <div id="menu" class="menu" hidden>
+    <div id="who" class="mwho" hidden></div>
+    <div class="mrow"><span id="fsLabel">字體大小</span>
+      <span class="fsbox"><button id="fsDown" class="fs" type="button" aria-label="字體變小 Smaller text">A－</button><button id="fsUp" class="fs" type="button" aria-label="字體變大 Larger text">A＋</button></span></div>
+    <button id="helpBtn" class="mitem" type="button" hidden>📖 使用說明</button>
+    <button id="myLinkBtn" class="mitem" type="button" hidden>🔗 我的連結</button>
+    <button id="lockBtn" class="mitem" type="button" hidden>🔓 指紋鎖：關</button>
+    <button id="langBtn" class="mitem" type="button">EN</button>
+    <button id="authBtn" class="mitem" type="button" hidden>管理員登入</button>
   </div>
 </header>
 <div id="offline" hidden style="background:#fff4d6;color:#6b4e00;text-align:center;padding:6px 12px;font-size:14px">目前沒有網路，顯示的是上次存下的內容。<span lang="en"> / You're offline — showing saved content.</span></div>
@@ -63,6 +68,20 @@
   var hd = document.querySelector("header");
   function hh() { document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); }
   if ("ResizeObserver" in window) new ResizeObserver(hh).observe(hd); hh();
+  // 手機底部分頁列的高度（讓「儲存」列剛好停在它上面）
+  var nv = document.getElementById("nav");
+  function nh() { document.documentElement.style.setProperty("--navh", (getComputedStyle(nv).position === "fixed" && !nv.hidden ? nv.offsetHeight : 0) + "px"); }
+  if ("ResizeObserver" in window) new ResizeObserver(nh).observe(nv); addEventListener("resize", nh); nh();
+})();
+// 右上角「⋯」選單：點外面、換頁、按語言／登入後自動收起
+(function () {
+  var btn = document.getElementById("menuBtn"), m = document.getElementById("menu");
+  function set(o) { m.hidden = !o; btn.setAttribute("aria-expanded", o ? "true" : "false"); }
+  btn.onclick = function (e) { e.stopPropagation(); set(m.hidden); };
+  document.addEventListener("click", function (e) { if (!m.hidden && !m.contains(e.target)) set(false); });
+  m.addEventListener("click", function (e) { if (e.target.closest(".mitem")) set(false); });
+  addEventListener("hashchange", function () { set(false); });
+  addEventListener("keydown", function (e) { if (e.key === "Escape") set(false); });
 })();
 // 離線提示
 (function () {
