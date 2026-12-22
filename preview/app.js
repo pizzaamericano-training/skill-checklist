@@ -1,5 +1,6 @@
 import { T } from "./i18n.js";
 import { HELP } from "./help.js";
+import { initLock, toggleLock, lockLabel } from "./lock.js";
 import { store, DEMO, today, newCode, EDITORS } from "./store.js";
 
 const $app = document.getElementById("app");
@@ -173,6 +174,9 @@ function header() {
   const $ml = document.getElementById("myLinkBtn");
   $ml.textContent = t("myLink"); $ml.hidden = isAdmin() || !canView() || !myLink();
   $ml.onclick = showMyLink;
+  const $lk = document.getElementById("lockBtn");
+  $lk.textContent = lockLabel(); $lk.hidden = DEMO && !/[?&]lock/.test(location.search);
+  $lk.onclick = async () => { document.getElementById("menu").hidden = true; await toggleLock(notify); header(); };
   const hs = location.hash;
   const cur = /^#\/(learn|l\/|edit|new)/.test(hs) ? "#/learn" : /^#\/(review|d\/)/.test(hs) ? "#/review" : hs.startsWith("#/admin") ? "#/admin" : "#/";
   $nav.replaceChildren(...tabs.map(([href, l, ic, n]) => h("a", { href, class: href === cur ? "on" : "", "aria-current": href === cur ? "page" : false },
@@ -188,6 +192,7 @@ $auth.onclick = () => {
 
 // 請瀏覽器不要自動清掉這個網站的資料（登入狀態、邀請碼、離線資料）
 try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+initLock();
 
 // 等整個檔案載入完才開始（示範模式會立刻回呼）
 queueMicrotask(() => store.onRole((r) => {

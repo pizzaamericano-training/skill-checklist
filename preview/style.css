@@ -218,3 +218,13 @@ details.lsn .more { display: inline-block; margin: 6px 0 4px 12px; color: var(--
 .segbtn { border: 0; background: transparent; padding: 8px 20px; border-radius: 999px; font: inherit; font-weight: 600; color: var(--green); cursor: pointer; min-height: 40px; }
 .segbtn.on { background: var(--green); color: #fff; }
 .langpanes > [hidden] { display: none !important; }
+
+/* 指紋鎖畫面 */
+html.locked #app, html.locked #nav { visibility: hidden; }
+#bioLock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--bg, #fdeee6); }
+#bioLock .lockcard { max-width: 360px; width: 100%; text-align: center; background: #fff; border-radius: 20px; padding: 28px 22px; box-shadow: 0 8px 30px rgba(0,0,0,.08); display: grid; gap: 12px; }
+#bioLock .lockicon { font-size: 48px; }
+#bioLock h2 { margin: 0; }
+#bioLock .primary { min-height: 52px; font-size: 1.0625rem; }
+#bioLock .linkbtn { background: none; border: 0; color: var(--green); text-decoration: underline; font: inherit; cursor: pointer; }
+#bioLock .lockmsg { margin: 0; color: #b52a17; white-space: pre-line; }
