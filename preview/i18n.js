@@ -2,7 +2,7 @@
 export const T = {
   zh: {
     app: "員工技能確認表", lang: "English", progress: "訓練進度", learn: "教材", admin: "管理",
-    adminLogin: "管理員登入", logout: "登出", loading: "載入中…", slow: "連線比較慢，請稍候或重新整理。",
+    adminLogin: "管理員登入", logout: "登出", loading: "載入中…", slow: "網路不太穩，已經自動重試了幾次還是讀不到。", reload: "重新整理",
     noAccess: "這個網頁需要邀請連結才能查看。請向管理員索取你的專屬連結。",
     badLink: "這個連結已停用或無效，請向管理員索取新的連結。",
     notAdmin: "這個 Google 帳號不是管理員。", loginFail: "登入失敗：",
@@ -43,7 +43,7 @@ export const T = {
   },
   en: {
     app: "Staff Skills Checklist", lang: "中文", progress: "Progress", learn: "Training", admin: "Admin",
-    adminLogin: "Admin sign-in", logout: "Sign out", loading: "Loading…", slow: "This is taking a while. Please wait or refresh the page.",
+    adminLogin: "Admin sign-in", logout: "Sign out", loading: "Loading…", slow: "The connection is unstable. We retried a few times but still can't load.", reload: "Reload",
     noAccess: "You need an invite link to view this page. Please ask the admin for your personal link.",
     badLink: "This link has been turned off or isn't valid. Please ask the admin for a new one.",
     notAdmin: "This Google account isn't an admin.", loginFail: "Sign-in failed: ",

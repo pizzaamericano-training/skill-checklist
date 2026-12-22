@@ -54,7 +54,11 @@ if (DEMO) {
     import(`${CDN}/firebase-app.js`), import(`${CDN}/firebase-firestore.js`), import(`${CDN}/firebase-auth.js`),
   ]);
   const app = initializeApp(firebaseConfig);
-  const db = fs.getFirestore(app);
+  // 資料存一份在手機裡：第二次打開幾乎秒開，沒網路也看得到
+  let db;
+  try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+  catch { db = fs.getFirestore(app); }
+  const onErr = (e) => { console.warn(e); dispatchEvent(new CustomEvent("store-error", { detail: e })); };
   const auth = au.getAuth(app);
   const ref = (p) => fs.doc(db, ...p.split("/"));
   const snapList = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -85,9 +89,9 @@ if (DEMO) {
     },
     loginAdmin: () => { const p = new au.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return au.signInWithPopup(auth, p); }, // 每次都讓人選帳號
     logout: () => au.signOut(auth),
-    watchCol: (c, cb, err) => fs.onSnapshot(fs.collection(db, c), (s) => cb(snapList(s)), err),
-    watchWhere: (c, k, v, cb, err) => fs.onSnapshot(fs.query(fs.collection(db, c), fs.where(k, "==", v)), (s) => cb(snapList(s)), err),
-    watchDoc: (p, cb, err) => fs.onSnapshot(ref(p), (d) => cb(d.exists() ? { id: d.id, ...d.data() } : null), err),
+    watchCol: (c, cb, err) => fs.onSnapshot(fs.collection(db, c), (s) => cb(snapList(s)), err || onErr),
+    watchWhere: (c, k, v, cb, err) => fs.onSnapshot(fs.query(fs.collection(db, c), fs.where(k, "==", v)), (s) => cb(snapList(s)), err || onErr),
+    watchDoc: (p, cb, err) => fs.onSnapshot(ref(p), (d) => cb(d.exists() ? { id: d.id, ...d.data() } : null), err || onErr),
     add: async (c, data) => (await fs.addDoc(fs.collection(db, c), data)).id,
     set: (p, data) => fs.setDoc(ref(p), data, { merge: true }),
     upd: (p, obj) => fs.updateDoc(ref(p), Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v === null ? fs.deleteField() : v]))),

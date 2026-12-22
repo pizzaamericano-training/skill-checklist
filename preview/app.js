@@ -162,6 +162,7 @@ queueMicrotask(() => store.onRole((r) => {
 window.addEventListener("hashchange", route);
 
 function route() {
+  clearTimeout(loadTimer); loadTimer = null;
   header();
   if (viewUnsub) { viewUnsub(); viewUnsub = null; }
   if (me.role === "loading") return set(h("p", { class: "muted" }, t("loading")));
@@ -182,10 +183,21 @@ function route() {
   return showList();
 }
 
+// 載入太久：自動重試 2 次（每次 8 秒），還不行才顯示「重新整理」按鈕
+let loadTimer = null, loadRetry = 0;
 function loading() {
   set(h("p", { class: "muted" }, t("loading")));
-  const tm = setTimeout(() => set(h("p", { class: "muted" }, t("slow"))), 10000);
-  return () => clearTimeout(tm);
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(loadSlow, 8000);
+  return () => { clearTimeout(loadTimer); loadTimer = null; loadRetry = 0; };
+}
+addEventListener("store-error", () => { if (loadTimer) loadSlow(); });
+function loadSlow() {
+  clearTimeout(loadTimer); loadTimer = null;
+  if (loadRetry < 2) { loadRetry++; route(); return; }
+  loadRetry = 0;
+  set(h("div", { class: "card center stack" }, h("p", { class: "muted" }, t("slow")),
+    h("div", {}, h("button", { class: "primary", onclick: () => location.reload() }, t("reload")))));
 }
 
 // ── 員工進度列表 ──
